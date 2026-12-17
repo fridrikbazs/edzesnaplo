@@ -15,8 +15,8 @@ export default defineConfig({
         short_name: 'Edzésnapló',
         description: 'Közös edzéskövető a csapatnak',
         lang: 'hu',
-        theme_color: '#09090b',
-        background_color: '#09090b',
+        theme_color: '#000000',
+        background_color: '#000000',
         display: 'standalone',
         start_url: '/',
         icons: [

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { matches } from '../components/ExercisePicker'
 import Header from '../components/Header'
 import { TRACKING_LABEL } from '../lib/format'
 import { useApp } from '../lib/store'
@@ -14,7 +15,7 @@ export default function Exercises() {
   const [q, setQ] = useState('')
   const [adding, setAdding] = useState(false)
   const grouped = useMemo(() => {
-    const f = exercises.filter((e) => e.name.toLowerCase().includes(q.trim().toLowerCase()))
+    const f = exercises.filter((e) => matches(e, q))
     const m = new Map<string, typeof f>()
     for (const e of f) m.set(e.muscle, [...(m.get(e.muscle) ?? []), e])
     return [...m.entries()].sort((a, b) => MUSCLES.indexOf(a[0]) - MUSCLES.indexOf(b[0]))
@@ -24,19 +25,22 @@ export default function Exercises() {
     <>
       <Header title="Gyakorlatok" right={<button className="btn px-3 py-2" onClick={() => setAdding(true)}>+ Új</button>} />
       <div className="p-3">
-        <input className="w-full" placeholder="Keresés…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="w-full" placeholder="Keresés (magyarul vagy angolul)…" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
       {adding && <NewExercise onDone={() => setAdding(false)} />}
       <div className="space-y-4 px-3">
         {grouped.map(([muscle, list]) => (
           <section key={muscle}>
             <h2 className="label mb-1">{muscle}</h2>
-            <ul className="card divide-y divide-zinc-800 p-0">
+            <ul className="card divide-y divide-line p-0">
               {list.map((e) => (
                 <li key={e.id}>
-                  <Link to={`/exercises/${e.id}`} className="flex items-center justify-between px-4 py-3 active:bg-zinc-800">
-                    <span>{e.name}</span>
-                    <span className="text-xs text-zinc-500">{e.equipment}</span>
+                  <Link to={`/exercises/${e.id}`} className="flex items-center justify-between px-4 py-3 active:bg-white/5">
+                    <span>
+                      <span className="block">{e.name}</span>
+                      {e.name_en && <span className="block text-xs italic text-zinc-500">{e.name_en}</span>}
+                    </span>
+                    <span className="shrink-0 text-xs text-zinc-500">{e.equipment}</span>
                   </Link>
                 </li>
               ))}
@@ -51,6 +55,7 @@ export default function Exercises() {
 function NewExercise({ onDone }: { onDone: () => void }) {
   const { me, reloadExercises } = useApp()
   const [name, setName] = useState('')
+  const [nameEn, setNameEn] = useState('')
   const [muscle, setMuscle] = useState('láb')
   const [equipment, setEquipment] = useState('gép')
   const [tracking, setTracking] = useState<TrackingType>('weight_reps')
@@ -62,6 +67,7 @@ function NewExercise({ onDone }: { onDone: () => void }) {
     try {
       must(await db().from('exercises').insert({
         name: name.trim(),
+        name_en: nameEn.trim() || null,
         muscle,
         equipment,
         tracking_type: tracking,
@@ -81,6 +87,7 @@ function NewExercise({ onDone }: { onDone: () => void }) {
     <div className="card mx-3 mb-4 space-y-3">
       <h2 className="font-semibold">Új gyakorlat</h2>
       <input className="w-full" autoFocus placeholder="Név, pl. Ábrahám-gép" value={name} onChange={(e) => setName(e.target.value)} />
+      <input className="w-full" placeholder="Angol név (nem kötelező)" value={nameEn} onChange={(e) => setNameEn(e.target.value)} />
       <div className="grid grid-cols-2 gap-2">
         <label className="space-y-1"><span className="label block">Izomcsoport</span>
           <select className="w-full" value={muscle} onChange={(e) => setMuscle(e.target.value)}>{MUSCLES.map((m) => <option key={m}>{m}</option>)}</select>

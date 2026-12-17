@@ -12,6 +12,7 @@ interface AppState {
   memberById: (id: string) => Member | undefined
   setMe: (id: string | null) => void
   reloadExercises: () => Promise<void>
+  reloadMembers: () => Promise<void>
   logout: () => void
 }
 
@@ -34,17 +35,21 @@ export function AppProvider({ children, onLogout }: { children: ReactNode; onLog
     setExercises(must(await db().from('exercises').select('*').order('name')))
   }, [])
 
+  const reloadMembers = useCallback(async () => {
+    setMembers(must(await db().from('members').select('*').order('name')))
+  }, [])
+
   useEffect(() => {
     ;(async () => {
       try {
-        setMembers(must(await db().from('members').select('*').order('name')))
+        await reloadMembers()
         await reloadExercises()
         setLoaded(true)
       } catch (e) {
         setError((e as Error).message)
       }
     })()
-  }, [reloadExercises])
+  }, [reloadExercises, reloadMembers])
 
   const value = useMemo<AppState>(() => {
     const exMap = new Map(exercises.map((e) => [e.id, e]))
@@ -61,13 +66,14 @@ export function AppProvider({ children, onLogout }: { children: ReactNode; onLog
         setMeId(id)
       },
       reloadExercises,
+      reloadMembers,
       logout: () => {
         localStorage.removeItem(MEMBER_KEY)
         setGroupCode(null)
         onLogout()
       },
     }
-  }, [members, exercises, meId, reloadExercises, onLogout])
+  }, [members, exercises, meId, reloadExercises, reloadMembers, onLogout])
 
   if (error)
     return (

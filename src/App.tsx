@@ -1,4 +1,5 @@
-import { useCallback, useState } from 'react'
+import { CalendarDays, ChartNoAxesCombined, ClipboardList, Dumbbell, House } from 'lucide-react'
+import { lazy, Suspense, useCallback, useState } from 'react'
 import { HashRouter, NavLink, Route, Routes } from 'react-router-dom'
 import { AppProvider, useApp } from './lib/store'
 import { checkGroupCode, getGroupCode, isConfigured, setGroupCode } from './lib/supabase'
@@ -10,6 +11,8 @@ import Templates from './pages/Templates'
 import TemplateEdit from './pages/TemplateEdit'
 import Exercises from './pages/Exercises'
 import ExerciseDetail from './pages/ExerciseDetail'
+const Stats = lazy(() => import('./pages/Stats'))
+import Profile from './pages/Profile'
 
 export default function App() {
   const [code, setCode] = useState(getGroupCode())
@@ -56,7 +59,7 @@ function CodeScreen({ onOk }: { onOk: (code: string) => void }) {
         }
       }}
     >
-      <h1 className="text-3xl font-bold">Edzésnapló 💪</h1>
+      <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent/10 text-accent"><Dumbbell size={24} strokeWidth={1.75} /></span><h1 className="text-3xl font-bold">Edzésnapló</h1></div>
       <p className="text-zinc-400">Add meg a csapat közös kódját.</p>
       <input autoFocus type="password" placeholder="Csoportkód" value={value} onChange={(e) => setValue(e.target.value)} />
       {err && <p className="text-red-400">{err}</p>}
@@ -72,7 +75,7 @@ function PickMember() {
       <h1 className="text-2xl font-bold">Ki vagy?</h1>
       <div className="grid grid-cols-2 gap-3">
         {members.map((m) => (
-          <button key={m.id} className="card text-lg font-semibold active:bg-zinc-800" style={{ borderColor: m.color }} onClick={() => setMe(m.id)}>
+          <button key={m.id} className="card text-lg font-semibold active:bg-white/5" style={{ borderColor: m.color }} onClick={() => setMe(m.id)}>
             {m.name}
           </button>
         ))}
@@ -97,6 +100,8 @@ function Gate() {
           <Route path="/templates/:id" element={<TemplateEdit />} />
           <Route path="/exercises" element={<Exercises />} />
           <Route path="/exercises/:id" element={<ExerciseDetail />} />
+          <Route path="/stats" element={<Suspense fallback={<p className="p-6 text-zinc-500">Betöltés…</p>}><Stats /></Suspense>} />
+          <Route path="/profile" element={<Profile />} />
         </Routes>
       </div>
       <BottomNav />
@@ -106,17 +111,18 @@ function Gate() {
 
 function BottomNav() {
   const items = [
-    { to: '/', label: 'Főoldal', icon: '🏠' },
-    { to: '/history', label: 'Előzmények', icon: '📅' },
-    { to: '/templates', label: 'Sablonok', icon: '📋' },
-    { to: '/exercises', label: 'Gyakorlatok', icon: '🏋️' },
+    { to: '/', label: 'Főoldal', icon: House },
+    { to: '/history', label: 'Előzmények', icon: CalendarDays },
+    { to: '/stats', label: 'Statisztika', icon: ChartNoAxesCombined },
+    { to: '/templates', label: 'Sablonok', icon: ClipboardList },
+    { to: '/exercises', label: 'Gyakorlatok', icon: Dumbbell },
   ]
   return (
-    <nav className="fixed inset-x-0 bottom-0 border-t border-zinc-800 bg-zinc-950/95 backdrop-blur" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
-      <div className="mx-auto grid max-w-xl grid-cols-4">
+    <nav className="fixed inset-x-0 bottom-0 border-t border-line bg-black/80 backdrop-blur" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+      <div className="mx-auto grid max-w-xl grid-cols-5">
         {items.map((i) => (
-          <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => `flex flex-col items-center py-2 text-xs ${isActive ? 'text-emerald-400' : 'text-zinc-400'}`}>
-            <span className="text-xl leading-6">{i.icon}</span>
+          <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => `flex flex-col items-center py-2 text-[11px] ${isActive ? 'text-emerald-400' : 'text-zinc-400'}`}>
+            <i.icon size={22} strokeWidth={1.75} className="mb-0.5" />
             {i.label}
           </NavLink>
         ))}

@@ -40,7 +40,11 @@ grant execute on function public.check_group_code(text) to anon, authenticated;
 create table if not exists public.members (
   id uuid primary key default gen_random_uuid(),
   name text not null unique,
-  color text not null default '#22c55e',
+  color text not null default '#338ced',
+  sex text check (sex in ('male', 'female')),
+  birth_year int check (birth_year between 1920 and 2020),
+  height_cm numeric(5,1) check (height_cm between 100 and 250),
+  body_weight_kg numeric(5,1) check (body_weight_kg between 30 and 300),
   created_at timestamptz not null default now()
 );
 
@@ -180,8 +184,8 @@ on conflict (name) do nothing;
 -- A 4 tag – írd át a neveket!
 -- ---------------------------------------------------------------
 insert into public.members (name, color) values
-  ('Tag 1', '#22c55e'),
-  ('Tag 2', '#3b82f6'),
-  ('Tag 3', '#f59e0b'),
-  ('Tag 4', '#ec4899')
+  ('Tag 1', '#338ced'),
+  ('Tag 2', '#e76624'),
+  ('Tag 3', '#00a888'),
+  ('Tag 4', '#d28e05')
 on conflict (name) do nothing;
