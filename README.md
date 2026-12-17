@@ -16,7 +16,7 @@ Közös edzéskövető webapp egy kis baráti társaságnak: konditermi edzések
    - Előtte írd át benne a csoportkódot (`IRD-AT-EZT-A-KODOT`) egy hosszabb, nehezen kitalálható kódra.
    - És a 4 tag nevét (`Tag 1` … `Tag 4`).
 3. Run.
-4. Ugyanígy futtasd le sorban a frissítéseket is: [`supabase/002_profile.sql`](supabase/002_profile.sql) (profil adatok), [`supabase/003_exercises.sql`](supabase/003_exercises.sql) (angol nevek, ~160 gyakorlat), [`supabase/004_social_plans.sql`](supabase/004_social_plans.sql) (lájk, komment, heti terv), [`supabase/005_rating.sql`](supabase/005_rating.sql) (nehézség-értékelés), [`supabase/006_invites_push.sql`](supabase/006_invites_push.sql) (edzésmeghívások, értesítések).
+4. Ugyanígy futtasd le sorban a frissítéseket is: [`supabase/002_profile.sql`](supabase/002_profile.sql) (profil adatok), [`supabase/003_exercises.sql`](supabase/003_exercises.sql) (angol nevek, ~160 gyakorlat), [`supabase/004_social_plans.sql`](supabase/004_social_plans.sql) (lájk, komment, heti terv), [`supabase/005_rating.sql`](supabase/005_rating.sql) (nehézség-értékelés), [`supabase/006_invites_push.sql`](supabase/006_invites_push.sql) (edzésmeghívások, értesítések), [`supabase/007_reminders.sql`](supabase/007_reminders.sql) (kezdési időpont, emlékeztetők időzítése).
 5. **Project Settings → API**: innen kell a *Project URL* és az *anon public* kulcs.
 
 Később a csoportkód cseréje (SQL Editorban):
@@ -77,3 +77,7 @@ A biztonság: minden kérés az `x-group-code` fejlécben küldi a csoportkódot
 3. Redeploy. Az appban: Profil → Értesítések ezen az eszközön → bekapcsolás. iPhone-on csak a kezdőképernyőre tett appból működik (iOS 16.4+).
 
 A küldést az [`api/push.js`](api/push.js) Vercel függvény végzi; a csoportkódot ellenőrzi, a lejárt feliratkozásokat törli. Kulcsok nélkül a meghívások működnek, csak értesítés nem megy ki.
+
+### Emlékeztetők
+
+A [`supabase/007_reminders.sql`](supabase/007_reminders.sql) bekapcsolja a Supabase `pg_cron` és `pg_net` bővítményét, és 10 percenként meghívja az [`api/reminders.js`](api/reminders.js) függvényt (`https://edzesnaplo-alpha.vercel.app/api/reminders`; ha más az app címe, az SQL-ben írd át). Ez az edzés napján reggel 7-kor és a kezdés előtt kb. 1 órával küld értesítést (heti terv napja a megadott időponttal, illetve elfogadott közös edzés). Mindegyik csak egyszer megy ki (`reminder_log`).

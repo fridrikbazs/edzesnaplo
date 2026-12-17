@@ -33,8 +33,9 @@ const toLocalInput = (d: Date) => {
 }
 
 /** Meghívás közös edzésre: kit, melyik napon, hánykor, milyen edzés. */
-export function InviteSheet({ title: initialTitle, templateId, date, onClose, onSent }: {
+export function InviteSheet({ title: initialTitle, templateId, date, time: initialTime, onClose, onSent }: {
   title?: string
+  time?: string
   templateId?: string | null
   date?: Date
   onClose: () => void
@@ -46,7 +47,7 @@ export function InviteSheet({ title: initialTitle, templateId, date, onClose, on
   const base = dayStart(date ?? new Date())
   const days = Array.from({ length: 7 }, (_, i) => new Date(dayStart(new Date()).getTime() + i * DAY_MS))
   const [day, setDay] = useState(days.findIndex((d) => d.getTime() === base.getTime()) < 0 ? 0 : days.findIndex((d) => d.getTime() === base.getTime()))
-  const [time, setTime] = useState('17:00')
+  const [time, setTime] = useState(initialTime || '17:00')
   const [title, setTitle] = useState(initialTitle ?? 'Edzés')
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
