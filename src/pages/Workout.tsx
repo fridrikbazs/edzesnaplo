@@ -60,15 +60,15 @@ export default function Workout() {
   }
 
   async function finish() {
-    const done = s!.session_exercises.some((se) => se.sets.some((x) => x.done))
-    if (!done) {
-      if (confirm('Nincs egy kész sorozat sem. Elveted az edzést?')) await discard(true)
-      return
-    }
     setBusy(true)
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    await new Promise((r) => setTimeout(r, 50)) // a blur-mentés elinduljon
     await run(async () => {
-      await finishSession(s!)
-      nav(`/session/${s!.id}`, { replace: true })
+      if (await finishSession(s!.id)) {
+        nav(`/session/${s!.id}`, { replace: true })
+        return
+      }
+      if (confirm('Egy sorozatba sincs beírva érték. Elveted az edzést?')) await discard(true)
     })
     setBusy(false)
   }

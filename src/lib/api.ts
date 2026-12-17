@@ -76,9 +76,27 @@ export async function addSet(sessionExerciseId: string, setNumber: number, from?
   ) as WorkoutSet
 }
 
-export async function updateSet(id: string, patch: Partial<WorkoutSet>) {
-  must(await db().from('sets').update(patch).eq('id', id))
+const pending = new Set<Promise<unknown>>()
+
+/** Megvárja a még folyamatban lévő sorozat-mentéseket. */
+export async function flushPending() {
+  while (pending.size) await Promise.allSettled([...pending])
 }
+
+export async function updateSet(id: string, patch: Partial<WorkoutSet>) {
+  const p = Promise.resolve(db().from('sets').update(patch).eq('id', id))
+  pending.add(p)
+  try {
+    must(await p)
+  } finally {
+    pending.delete(p)
+  }
+}
+
+const hasValues = (x: WorkoutSet) => x.reps != null || x.distance_m != null || x.duration_s != null
+
+/** Kész sorozat: kipipálták, vagy beírtak értéket. */
+export const countsAsDone = (x: WorkoutSet) => x.done || hasValues(x)
 
 export async function deleteSet(id: string) {
   must(await db().from('sets').delete().eq('id', id))
@@ -88,13 +106,25 @@ export async function deleteSessionExercise(id: string) {
   must(await db().from('session_exercises').delete().eq('id', id))
 }
 
-/** Befejezés: a kitöltetlen sorozatok és üres gyakorlatok törlődnek. */
-export async function finishSession(s: SessionFull) {
-  const undone = s.session_exercises.flatMap((se) => se.sets.filter((x) => !x.done).map((x) => x.id))
-  if (undone.length) must(await db().from('sets').delete().in('id', undone))
-  const empty = s.session_exercises.filter((se) => !se.sets.some((x) => x.done)).map((se) => se.id)
-  if (empty.length) must(await db().from('session_exercises').delete().in('id', empty))
+/**
+ * Befejezés: a kitöltött, de ki nem pipált sorozatok is késznek számítanak;
+ * az üres sorozatok és gyakorlatok törlődnek. Friss szerver-állapotból dolgozik.
+ * false-t ad, ha egyetlen kitöltött sorozat sincs.
+ */
+export async function finishSession(sessionId: string): Promise<boolean> {
+  await flushPending()
+  const s = await fetchSessionFull(sessionId)
+  if (!s) return false
+  const all = s.session_exercises.flatMap((se) => se.sets)
+  if (!all.some(countsAsDone)) return false
+  const toMark = all.filter((x) => !x.done && hasValues(x)).map((x) => x.id)
+  const empty = all.filter((x) => !countsAsDone(x)).map((x) => x.id)
+  if (toMark.length) must(await db().from('sets').update({ done: true }).in('id', toMark))
+  if (empty.length) must(await db().from('sets').delete().in('id', empty))
+  const emptyEx = s.session_exercises.filter((se) => !se.sets.some(countsAsDone)).map((se) => se.id)
+  if (emptyEx.length) must(await db().from('session_exercises').delete().in('id', emptyEx))
   must(await db().from('sessions').update({ finished_at: new Date().toISOString() }).eq('id', s.id))
+  return true
 }
 
 export async function deleteSession(id: string) {
