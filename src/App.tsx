@@ -32,7 +32,7 @@ export default function App() {
 function NotConfigured() {
   return (
     <div className="mx-auto max-w-md p-6 space-y-3">
-      <h1 className="text-2xl font-bold">Edzésnapló</h1>
+      <h1 className="text-2xl font-bold">SportSörKör</h1>
       <p className="text-zinc-400">
         Hiányzik a Supabase beállítás. Add meg a <code>VITE_SUPABASE_URL</code> és <code>VITE_SUPABASE_ANON_KEY</code> értékét (lásd README).
       </p>
@@ -61,7 +61,7 @@ function CodeScreen({ onOk }: { onOk: (code: string) => void }) {
         }
       }}
     >
-      <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent/10 text-accent"><Dumbbell size={24} strokeWidth={1.75} /></span><h1 className="text-3xl font-bold">Edzésnapló</h1></div>
+      <div className="flex items-center gap-3"><span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-accent/10 text-accent"><Dumbbell size={24} strokeWidth={1.75} /></span><h1 className="text-3xl font-bold">SportSörKör</h1></div>
       <p className="text-zinc-400">Add meg a csapat közös kódját.</p>
       <input autoFocus type="password" placeholder="Csoportkód" value={value} onChange={(e) => setValue(e.target.value)} />
       {err && <p className="text-red-400">{err}</p>}
