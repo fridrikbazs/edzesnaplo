@@ -83,7 +83,16 @@ function WeekPlan() {
   const assign = (weekday: number, templateId: string) => run(async () => {
     const existing = plan!.plan_days.filter((d) => d.weekday === weekday)
     if (existing.length) must(await db().from('plan_days').delete().in('id', existing.map((d) => d.id)))
-    if (templateId) must(await db().from('plan_days').insert({ plan_id: plan!.id, template_id: templateId, weekday, position: 0 }))
+    const keep = existing[0]?.start_time
+    if (templateId) must(await db().from('plan_days').insert({ plan_id: plan!.id, template_id: templateId, weekday, position: 0, ...(keep ? { start_time: keep } : {}) }))
+    await load()
+  })
+
+  const setTime = (weekday: number, time: string) => run(async () => {
+    const day = plan!.plan_days.find((d) => d.weekday === weekday)
+    if (!day) return
+    const { error } = await db().from('plan_days').update({ start_time: time || null }).eq('id', day.id)
+    if (error) throw new Error(/start_time|schema cache/.test(error.message) ? 'Az időponthoz először le kell futtatni a 007-es SQL frissítést a Supabase-ben.' : error.message)
     await load()
   })
 
@@ -114,6 +123,7 @@ function WeekPlan() {
   const today = todayWeekday()
   const mine = templates.filter((t) => t.member_id === me!.id)
   const byDay = new Map(plan.plan_days.filter((d) => d.weekday).map((d) => [d.weekday!, templates.find((t) => t.id === d.template_id)]))
+  const timeOf = (wd: number) => plan.plan_days.find((d) => d.weekday === wd)?.start_time?.slice(0, 5) ?? ''
 
   // heti munkasorozatok izomcsoportonként, a sablonok alapján
   const perMuscle = new Map<string, number>()
@@ -137,15 +147,18 @@ function WeekPlan() {
                 {wd === today && <div className="text-[11px] text-accent/80">ma</div>}
               </div>
               {editing ? (
-                <select className="min-w-0 flex-1" value={t?.id ?? ''} onChange={(e) => assign(wd, e.target.value)} aria-label={`${name} edzése`}>
-                  <option value="">Pihenőnap</option>
-                  {mine.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-                </select>
+                <>
+                  <select className="min-w-0 flex-1" value={t?.id ?? ''} onChange={(e) => assign(wd, e.target.value)} aria-label={`${name} edzése`}>
+                    <option value="">Pihenőnap</option>
+                    {mine.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                  </select>
+                  {t && <input type="time" className="w-28 shrink-0 px-2" defaultValue={timeOf(wd)} key={timeOf(wd)} onBlur={(e) => e.target.value !== timeOf(wd) && setTime(wd, e.target.value)} aria-label={`${name} kezdés`} />}
+                </>
               ) : t ? (
                 <>
                   <Link to={`/templates/${t.id}`} className="min-w-0 flex-1">
                     <div className="truncate font-medium">{t.name}</div>
-                    <div className="text-xs text-zinc-500">{t.template_exercises.length} gyakorlat</div>
+                    <div className="text-xs text-zinc-500">{timeOf(wd) && <span className="text-zinc-300">{timeOf(wd)} · </span>}{t.template_exercises.length} gyakorlat</div>
                   </Link>
                   {done
                     ? <CircleCheck size={22} className="shrink-0 text-accent" aria-label="A héten megvolt" />
@@ -176,6 +189,7 @@ function WeekPlan() {
         <button className={editing ? 'btn' : 'btn-secondary'} onClick={() => setEditing(!editing)}><Pencil size={16} /> {editing ? 'Kész' : 'Napok módosítása'}</button>
         <button className="btn-secondary" onClick={() => nav('/plan/new')}><Sparkles size={16} /> Új terv</button>
       </div>
+      {editing && <p className="text-xs text-zinc-500">A kezdési időpont nem kötelező. Ha megadod, az edzés napján reggel 7-kor és kezdés előtt 1 órával értesítést kapsz (ha be vannak kapcsolva az értesítések).</p>}
       {editing && mine.length === 0 && <p className="text-sm text-zinc-500">Még nincs sablonod. A Sablonok fülön készíthetsz, vagy kérj ajánlott tervet.</p>}
       <button className="btn-danger w-full" onClick={removePlan}><Trash2 size={16} /> Heti terv törlése</button>
     </div>

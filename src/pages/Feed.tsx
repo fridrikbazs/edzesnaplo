@@ -104,7 +104,7 @@ export default function Feed() {
   )
 }
 
-type InviteDraft = { title?: string; templateId?: string | null; date?: Date }
+type InviteDraft = { title?: string; templateId?: string | null; date?: Date; time?: string }
 
 /** A heti terv mai (vagy következő) edzése. */
 function TodayCard({ sessions, onInvite }: { sessions: SessionFull[]; onInvite: (d: InviteDraft) => void }) {
@@ -147,14 +147,14 @@ function TodayCard({ sessions, onInvite }: { sessions: SessionFull[]; onInvite: 
         <Link to="/plan" className="text-xs text-zinc-500">Heti terv</Link>
       </div>
       <div>
-        <div className="text-xl font-bold">{tpl.name}</div>
+        <div className="text-xl font-bold">{tpl.name}{next.start_time && <span className="ml-2 text-base font-medium text-zinc-400">{next.start_time.slice(0, 5)}</span>}</div>
         <div className="line-clamp-2 text-sm text-zinc-400">{tpl.template_exercises.length} gyakorlat</div>
       </div>
       {done && isToday
         ? <div className="flex items-center gap-2 text-accent"><CircleCheck size={18} /> Ma már megvolt. Szép munka!</div>
         : <button className="btn w-full" onClick={() => start({ template: tpl })}><Play size={18} strokeWidth={2} /> {isToday ? 'Indítás' : 'Indítás most'}</button>}
       {!(done && isToday) && (
-        <button className="btn-secondary w-full py-2.5 text-sm" onClick={() => onInvite({ title: tpl.name, templateId: tpl.id, date: nextDate })}>
+        <button className="btn-secondary w-full py-2.5 text-sm" onClick={() => onInvite({ title: tpl.name, templateId: tpl.id, date: nextDate, time: next.start_time?.slice(0, 5) })}>
           <UserPlus size={17} /> {isToday ? 'Ki jön ma? Meghívás' : 'Edzőtárs meghívása'}
         </button>
       )}
