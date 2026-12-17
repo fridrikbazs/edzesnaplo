@@ -43,7 +43,9 @@ export interface Session {
   notes: string | null
 }
 
-export interface SessionExercise { id: string; session_id: string; exercise_id: string; position: number; notes: string | null }
+export type Rating = 'easy' | 'ok' | 'hard'
+
+export interface SessionExercise { id: string; session_id: string; exercise_id: string; position: number; notes: string | null; rating?: Rating | null }
 
 export interface WorkoutSet {
   id: string

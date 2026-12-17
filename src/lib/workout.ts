@@ -5,14 +5,17 @@
 import { useSyncExternalStore } from 'react'
 import { enqueue, hasPendingFor, onDrained } from './outbox'
 import { fetchSessionFull } from './api'
-import type { Exercise, SessionFull, Template, TemplateExercise, WorkoutSet } from './types'
+import type { SetValues } from './progression'
+import type { Exercise, Rating, SessionFull, Template, TemplateExercise, WorkoutSet } from './types'
 
 /** Helyi sorozat: az `auto` jelzi, hogy az értéket a „Mint legutóbb” töltötte ki, még nem erősítették meg. */
 export type DraftSet = WorkoutSet & { auto?: boolean }
-export type DraftExercise = SessionFull['session_exercises'][number] & {
+export type DraftExercise = Omit<SessionFull['session_exercises'][number], 'sets'> & {
   sets: DraftSet[]
   /** Sablonból jövő célérték (csak helyben, tippnek). */
   target?: { reps: number | null; kg: number | null }
+  /** az ajánlott értékeket már beírtuk (csak helyben) */
+  recApplied?: boolean
 }
 export type Draft = Omit<SessionFull, 'session_exercises'> & { session_exercises: DraftExercise[] }
 
@@ -101,6 +104,7 @@ export async function loadDraft(id: string): Promise<Draft | null> {
 }
 
 const stripSet = ({ auto: _a, ...s }: DraftSet) => s
+const hasValues = (x: WorkoutSet) => x.reps != null || x.distance_m != null || x.duration_s != null
 const seRow = (se: DraftExercise) => ({ id: se.id, session_id: se.session_id, exercise_id: se.exercise_id, position: se.position, notes: se.notes })
 
 function emptySet(seId: string, n: number, from?: Partial<WorkoutSet>, auto = false): DraftSet {
@@ -248,6 +252,45 @@ export function fillFromPrevious(sessionId: string, seId: string, prev: WorkoutS
 }
 
 /**
+ * Ajánlott értékek beírása a még el nem végzett sorozatokba. A felhasználó által
+ * beírt értékekhez nem nyúl. expand: ha csak egy üres sorozat van, annyit hoz létre, ahány az ajánlásban van.
+ */
+export function applyValues(sessionId: string, seId: string, values: SetValues[], expand = false) {
+  mutate(sessionId, (d) => {
+    const se = d.session_exercises.find((x) => x.id === seId)
+    if (!se) return d
+    se.recApplied = true
+    const canExpand = expand && se.sets.length <= 1 && !se.sets.some((x) => x.done || (!x.auto && hasValues(x)))
+    const inserts: DraftSet[] = []
+    values.forEach((v, i) => {
+      const s = se.sets[i]
+      if (!s) {
+        if (!canExpand) return
+        const n = emptySet(seId, (se.sets.at(-1)?.set_number ?? 0) + 1, v, true)
+        se.sets.push(n)
+        inserts.push(n)
+        return
+      }
+      if (s.done || (!s.auto && hasValues(s))) return
+      Object.assign(s, v, { auto: true })
+      enqueue({ kind: 'update', table: 'sets', ids: [s.id], patch: { ...v }, sessionId })
+    })
+    if (inserts.length) enqueue({ kind: 'insert', table: 'sets', rows: inserts.map(stripSet), sessionId })
+    return d
+  })
+}
+
+/** Nehézség-értékelés egy gyakorlatra (könnyű / megfelelő / nehéz). */
+export function rateExercise(sessionId: string, seId: string, rating: Rating | null) {
+  mutate(sessionId, (d) => {
+    const se = d.session_exercises.find((x) => x.id === seId)
+    if (se) se.rating = rating
+    return d
+  })
+  enqueue({ kind: 'update', table: 'session_exercises', ids: [seId], patch: { rating }, sessionId })
+}
+
+/**
  * Gyakorlat cseréje (pl. foglalt a gép). Ha még nincs kész sorozat, egyszerűen kicseréli;
  * ha van, a kész sorozatok maradnak a régi gyakorlatnál, a hátralévők átkerülnek az újhoz.
  */
@@ -262,6 +305,8 @@ export function swapExercise(sessionId: string, seId: string, newExerciseId: str
     if (!done.length) {
       se.exercise_id = newExerciseId
       se.target = undefined
+      se.recApplied = false
+      se.rating = null
       se.sets = se.sets.map((s) => ({ ...s, ...cleared, auto: undefined }))
       enqueue({ kind: 'update', table: 'session_exercises', ids: [se.id], patch: { exercise_id: newExerciseId }, sessionId })
       if (se.sets.length) enqueue({ kind: 'update', table: 'sets', ids: se.sets.map((s) => s.id), patch: cleared, sessionId })
@@ -285,18 +330,15 @@ export function swapExercise(sessionId: string, seId: string, newExerciseId: str
   })
 }
 
-const hasValues = (x: WorkoutSet) => x.reps != null || x.distance_m != null || x.duration_s != null
-/** Kész sorozat: kipipálták, vagy maga a felhasználó írt bele értéket. */
-const counts = (x: DraftSet) => x.done || (!x.auto && hasValues(x))
-
 /**
- * Befejezés helyben: a kitöltött, de ki nem pipált sorozatok is késznek számítanak,
- * az üresek és a meg nem erősített („Mint legutóbb”) sorozatok törlődnek.
+ * Befejezés helyben: a kézzel kitöltött, de ki nem pipált sorozatok is késznek számítanak,
+ * az üresek törlődnek. Az ajánlással kitöltött, ki nem pipált sorozatok csak includeAuto esetén maradnak.
  * false, ha egyetlen kész sorozat sincs.
  */
-export function finishLocal(sessionId: string): boolean {
+export function finishLocal(sessionId: string, includeAuto = false): boolean {
   const d = getDraft(sessionId)
   if (!d) return false
+  const counts = (x: DraftSet) => x.done || ((includeAuto || !x.auto) && hasValues(x))
   const all = d.session_exercises.flatMap((se) => se.sets)
   if (!all.some(counts)) return false
   const toMark = all.filter((x) => !x.done && counts(x)).map((x) => x.id)
@@ -315,6 +357,11 @@ export function finishLocal(sessionId: string): boolean {
   if (emptyEx.length) enqueue({ kind: 'delete', table: 'session_exercises', ids: emptyEx, sessionId })
   enqueue({ kind: 'update', table: 'sessions', ids: [sessionId], patch: { finished_at: next.finished_at }, sessionId })
   return true
+}
+
+/** Ajánlással kitöltött, de ki nem pipált sorozatok száma. */
+export function pendingAutoSets(sessionId: string): number {
+  return getDraft(sessionId)?.session_exercises.flatMap((se) => se.sets).filter((x) => x.auto && !x.done && hasValues(x)).length ?? 0
 }
 
 export function discardLocal(sessionId: string) {

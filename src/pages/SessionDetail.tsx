@@ -5,6 +5,7 @@ import Header from '../components/Header'
 import { sessionStats } from '../components/SessionCard'
 import { addComment, deleteComment, fetchComments, fetchSessionFull } from '../lib/api'
 import { describeSet, e1rm, fmtDateTime, fmtDuration, fmtKg, fmtKm, pace } from '../lib/format'
+import { RATING_LABEL } from '../lib/progression'
 import { useSocial } from '../lib/social'
 import { useApp } from '../lib/store'
 import type { SessionComment, SessionFull } from '../lib/types'
@@ -65,7 +66,10 @@ export default function SessionDetail() {
             <section key={se.id} className="card">
               <div className="flex items-baseline justify-between gap-2">
                 <Link to={`/exercises/${ex.id}`} className="font-semibold underline-offset-4 hover:underline">{ex.name}</Link>
-                {best > 0 && <span className="text-xs text-zinc-400">becsült 1RM {fmtKg(Math.round(best * 10) / 10)}</span>}
+                <span className="text-xs text-zinc-400">
+                  {se.rating && <span className="mr-2 rounded-full border border-line-2 px-2 py-0.5">{RATING_LABEL[se.rating]}</span>}
+                  {best > 0 && <>becsült 1RM {fmtKg(Math.round(best * 10) / 10)}</>}
+                </span>
               </div>
               <ol className="mt-2 space-y-1 text-sm">
                 {se.sets.map((x, i) => (
