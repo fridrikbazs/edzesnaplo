@@ -76,3 +76,23 @@ export const TRACKING_LABEL: Record<Exercise['tracking_type'], string> = {
   distance_time: 'Táv + idő',
   time: 'Csak idő',
 }
+
+/** Becsült 1RM erőszinthez: 12 ismétlés fölött 12-vel számol (Epley). */
+export function e1rmCapped(weight: number | null, reps: number | null): number | null {
+  if (!weight || !reps || reps < 1) return null
+  const r = Math.min(reps, 12)
+  return r === 1 ? Number(weight) : Number(weight) * (1 + r / 30)
+}
+
+/** Az adott dátum hetének hétfője (helyi idő), YYYY-MM-DD formában. */
+export function weekKey(d: Date | string): string {
+  const x = new Date(d)
+  x.setHours(0, 0, 0, 0)
+  x.setDate(x.getDate() - ((x.getDay() + 6) % 7))
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`
+}
+
+export const fmtWeek = (key: string) => {
+  const [, m, d] = key.split('-').map(Number)
+  return `${m}.${String(d).padStart(2, '0')}.`
+}

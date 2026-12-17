@@ -1,0 +1,336 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import BodyMap, { LevelLegend } from '../components/BodyMap'
+import { CategoryBars, WeeklyBars, WeeklyLines } from '../components/Charts'
+import Header from '../components/Header'
+import { fetchFinishedSessions } from '../lib/api'
+import { fmtDate, fmtKg } from '../lib/format'
+import {
+  exerciseProgress, favorites, inPeriod, lastWeeks, METRIC_LABEL, personalRecords, sessionKm,
+  sessionVolume, setsByMuscle, trend, weekly, weekStreak, type ProgressMetric,
+} from '../lib/stats'
+import { analyzeMember, LEVELS, MUSCLES, profileComplete, STANDARDS, type MuscleId } from '../lib/strength'
+import { useApp } from '../lib/store'
+import type { SessionFull } from '../lib/types'
+
+const PERIODS = [
+  { weeks: 4, label: '4 hét' },
+  { weeks: 12, label: '12 hét' },
+  { weeks: 26, label: '6 hónap' },
+  { weeks: 52, label: '1 év' },
+]
+
+export default function Stats() {
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') === 'body' ? 'body' : 'charts'
+  const [sessions, setSessions] = useState<SessionFull[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+
+  useEffect(() => {
+    fetchFinishedSessions({ limit: 3000 }).then(setSessions).catch((e) => setErr(e.message))
+  }, [])
+
+  return (
+    <>
+      <Header title="Statisztika" />
+      <div className="grid grid-cols-2 gap-1 p-3 pb-0">
+        <button className={tab === 'charts' ? 'chip-on py-2' : 'chip py-2'} onClick={() => setParams({}, { replace: true })}>📈 Grafikonok</button>
+        <button className={tab === 'body' ? 'chip-on py-2' : 'chip py-2'} onClick={() => setParams({ tab: 'body' }, { replace: true })}>🧍 Izomtérkép</button>
+      </div>
+      {err && <p className="p-3 text-red-400">{err}</p>}
+      {!sessions && !err && <p className="p-3 text-zinc-500">Betöltés…</p>}
+      {sessions && (tab === 'charts' ? <Charts sessions={sessions} /> : <Body sessions={sessions} />)}
+    </>
+  )
+}
+
+function Card({ title, children, right }: { title: string; children: ReactNode; right?: ReactNode }) {
+  return (
+    <section className="card space-y-2 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-semibold">{title}</h2>
+        {right}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+function Tile({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl bg-zinc-900 p-3">
+      <div className="text-xl font-bold">{value}</div>
+      <div className="text-xs text-zinc-400">{label}</div>
+    </div>
+  )
+}
+
+function Charts({ sessions }: { sessions: SessionFull[] }) {
+  const { me, members, exerciseById } = useApp()
+  const [others, setOthers] = useState<string[]>([])
+  const [periodWeeks, setPeriodWeeks] = useState(12)
+  const [metric, setMetric] = useState<ProgressMetric>('e1rm')
+
+  const shown = members.filter((m) => m.id === me!.id || others.includes(m.id))
+  const ids = shown.map((m) => m.id)
+  const weeks = useMemo(() => lastWeeks(periodWeeks), [periodWeeks])
+  const period = useMemo(() => inPeriod(sessions, weeks), [sessions, weeks])
+  const mine = period.filter((s) => s.member_id === me!.id)
+
+  const favs = useMemo(() => favorites(sessions, me!.id), [sessions, me])
+  const exerciseOptions = useMemo(() => {
+    const done = new Set(sessions.filter((s) => ids.includes(s.member_id)).flatMap((s) => s.session_exercises.map((se) => se.exercise_id)))
+    const rank = new Map(favs.map((f, i) => [f.exerciseId, i]))
+    return [...done]
+      .map((id) => exerciseById(id))
+      .filter((e) => e && (e.tracking_type === 'weight_reps' || e.tracking_type === 'reps'))
+      .sort((a, b) => (rank.get(a!.id) ?? 999) - (rank.get(b!.id) ?? 999) || a!.name.localeCompare(b!.name))
+  }, [sessions, ids, favs, exerciseById])
+  const [exerciseId, setExerciseId] = useState<string | null>(null)
+  const ex = exerciseById(exerciseId ?? '') ?? exerciseOptions[0]
+  const metrics: ProgressMetric[] = ex?.tracking_type === 'reps' ? ['reps'] : ['e1rm', 'max', 'volume']
+  const m = metrics.includes(metric) ? metric : metrics[0]
+  const progress = useMemo(() => (ex ? exerciseProgress(period, ex.id, ids, weeks, m) : []), [period, ex, ids, weeks, m])
+
+  const km = sessionKm(exerciseById)
+  const totalKm = mine.reduce((a, s) => a + km(s), 0)
+  const totalVol = mine.reduce((a, s) => a + sessionVolume(s), 0)
+  const totalMin = mine.reduce((a, s) => a + (Date.parse(s.finished_at!) - Date.parse(s.started_at)) / 60000, 0)
+  const anyKm = period.some((s) => ids.includes(s.member_id) && km(s) > 0)
+  const muscleData = setsByMuscle(period, ids, exerciseById).sort((a, b) => (Number(b[me!.id]) || 0) - (Number(a[me!.id]) || 0))
+  const prs = personalRecords(sessions, me!.id, exerciseById).slice(0, 10)
+
+  return (
+    <div className="space-y-3 p-3">
+      <div className="space-y-2">
+        <div className="flex gap-2 overflow-x-auto">
+          {PERIODS.map((p) => (
+            <button key={p.weeks} className={periodWeeks === p.weeks ? 'chip-on' : 'chip'} onClick={() => setPeriodWeeks(p.weeks)}>{p.label}</button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs text-zinc-400">Összehasonlítás:</span>
+          {members.filter((x) => x.id !== me!.id).map((x) => {
+            const on = others.includes(x.id)
+            return (
+              <button key={x.id} className={`${on ? 'chip-on' : 'chip'} flex items-center gap-1.5`}
+                onClick={() => setOthers(on ? others.filter((o) => o !== x.id) : [...others, x.id])}>
+                <span className="h-2.5 w-2.5 rounded-full" style={{ background: x.color }} />
+                {on ? '✓ ' : ''}{x.name}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        <Tile label="edzés" value={String(mine.length)} />
+        <Tile label="edzés / hét" value={(mine.length / periodWeeks).toLocaleString('hu-HU', { maximumFractionDigits: 1 })} />
+        <Tile label="hét egymás után" value={`${weekStreak(sessions, me!.id)} 🔥`} />
+        <Tile label="volumen" value={`${(totalVol / 1000).toLocaleString('hu-HU', { maximumFractionDigits: 1 })} t`} />
+        <Tile label="futás" value={`${totalKm.toLocaleString('hu-HU', { maximumFractionDigits: 1 })} km`} />
+        <Tile label="edzésidő" value={`${Math.round(totalMin / 60)} óra`} />
+      </div>
+
+      <Card title="Gyakorlat fejlődése">
+        {exerciseOptions.length === 0 ? (
+          <p className="text-sm text-zinc-500">Még nincs súlyzós gyakorlat rögzítve.</p>
+        ) : (
+          <>
+            <select className="w-full" value={ex?.id} onChange={(e) => setExerciseId(e.target.value)}>
+              {exerciseOptions.map((e) => <option key={e!.id} value={e!.id}>{e!.name}</option>)}
+            </select>
+            {metrics.length > 1 && (
+              <div className="flex gap-2">
+                {metrics.map((k) => (
+                  <button key={k} className={m === k ? 'chip-on' : 'chip'} onClick={() => setMetric(k)}>
+                    {k === 'e1rm' ? 'Becsült 1RM' : k === 'max' ? 'Max súly' : 'Volumen'}
+                  </button>
+                ))}
+              </div>
+            )}
+            <p className="text-xs text-zinc-500">Heti legjobb · {METRIC_LABEL[m]}</p>
+            <WeeklyLines data={progress} members={shown} unit={m === 'reps' ? 'ism.' : 'kg'} />
+            <ul className="space-y-0.5 text-sm">
+              {shown.map((x) => {
+                const t = trend(progress, x.id)
+                if (!t) return null
+                const unit = m === 'reps' ? ' ism.' : ' kg'
+                return (
+                  <li key={x.id} className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-full" style={{ background: x.color }} />
+                    <span className="text-zinc-300">{x.name}:</span>
+                    <span>{t.first.toLocaleString('hu-HU')}{unit} → {t.last.toLocaleString('hu-HU')}{unit}</span>
+                    <span className={t.pct >= 0 ? 'text-emerald-400' : 'text-red-400'}>
+                      ({t.pct >= 0 ? '+' : ''}{t.pct.toFixed(1)}%)
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+            {ex && <Link to={`/exercises/${ex.id}`} className="text-sm text-emerald-400">Részletek: {ex.name} →</Link>}
+          </>
+        )}
+      </Card>
+
+      <Card title="Edzések hetente">
+        <WeeklyBars data={weekly(period, ids, weeks, () => 1)} members={shown} unit="edzés" />
+      </Card>
+
+      <Card title="Heti volumen">
+        <p className="text-xs text-zinc-500">Megmozgatott összsúly (ismétlés × kg) hetente</p>
+        <WeeklyLines data={weekly(period, ids, weeks, sessionVolume)} members={shown} unit="kg" />
+      </Card>
+
+      <Card title="Izomcsoportok terhelése">
+        <p className="text-xs text-zinc-500">Munkasorozatok száma az időszakban</p>
+        {muscleData.length ? (
+          <CategoryBars data={muscleData} members={shown} categoryKey="muscle" unit="sorozat" />
+        ) : <p className="text-sm text-zinc-500">Nincs adat az időszakban.</p>}
+      </Card>
+
+      {anyKm && (
+        <Card title="Futás hetente">
+          <WeeklyBars data={weekly(period, ids, weeks, km)} members={shown} unit="km" />
+        </Card>
+      )}
+
+      <Card title="Kedvenc gyakorlataid">
+        {favs.length === 0 && <p className="text-sm text-zinc-500">Még nincs adat.</p>}
+        <ol className="space-y-2">
+          {favs.slice(0, 5).map((f, i) => {
+            const e = exerciseById(f.exerciseId)
+            const pct = (f.sessions / favs[0].sessions) * 100
+            return (
+              <li key={f.exerciseId}>
+                <Link to={`/exercises/${f.exerciseId}`} className="block">
+                  <div className="flex justify-between text-sm">
+                    <span>{i + 1}. {e?.name}</span>
+                    <span className="text-zinc-400">{f.sessions} alkalom · {f.sets} sorozat</span>
+                  </div>
+                  <div className="mt-1 h-1.5 rounded-full bg-zinc-800">
+                    <div className="h-1.5 rounded-full" style={{ width: `${pct}%`, background: me!.color }} />
+                  </div>
+                </Link>
+              </li>
+            )
+          })}
+        </ol>
+      </Card>
+
+      <Card title="Személyes rekordok">
+        {prs.length === 0 && <p className="text-sm text-zinc-500">Még nincs adat.</p>}
+        <table className="w-full text-sm">
+          {prs.length > 0 && (
+            <thead className="text-left text-xs text-zinc-500">
+              <tr><th className="pb-1 font-normal">Gyakorlat</th><th className="pb-1 text-right font-normal">Becsült 1RM</th><th className="pb-1 text-right font-normal">Max</th></tr>
+            </thead>
+          )}
+          <tbody>
+            {prs.map((p) => (
+              <tr key={p.exerciseId} className="border-t border-zinc-800">
+                <td className="py-1.5">
+                  <Link to={`/exercises/${p.exerciseId}`}>{exerciseById(p.exerciseId)?.name}</Link>
+                  <div className="text-xs text-zinc-500">{fmtDate(p.date)}</div>
+                </td>
+                <td className="py-1.5 text-right">{p.e1rm ? fmtKg(Math.round(p.e1rm * 10) / 10) : '–'}</td>
+                <td className="py-1.5 text-right text-zinc-300">{p.maxKg ? fmtKg(p.maxKg) : `${p.maxReps} ism.`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Card>
+    </div>
+  )
+}
+
+function Body({ sessions }: { sessions: SessionFull[] }) {
+  const { me, members, exerciseById } = useApp()
+  const [who, setWho] = useState(me!.id)
+  const [sel, setSel] = useState<MuscleId | null>(null)
+  const member = members.find((x) => x.id === who)!
+  const results = useMemo(() => analyzeMember(member, sessions, exerciseById), [member, sessions, exerciseById])
+  const complete = profileComplete(member)
+  const r = sel ? results[sel] : null
+  const ranked = (Object.keys(MUSCLES) as MuscleId[])
+    .map((k) => results[k])
+    .sort((a, b) => (b.score ?? -1) - (a.score ?? -1))
+
+  return (
+    <div className="space-y-3 p-3">
+      <div className="flex gap-2 overflow-x-auto">
+        {members.map((x) => (
+          <button key={x.id} className={who === x.id ? 'chip-on' : 'chip'} onClick={() => { setWho(x.id); setSel(null) }}>{x.name}</button>
+        ))}
+      </div>
+
+      {!complete && (
+        <div className="card border-amber-500/40 text-sm">
+          {member.id === me!.id ? (
+            <>A pontos szintekhez add meg a testsúlyodat és a nemedet. <Link to="/profile" className="text-emerald-400">Profil kitöltése →</Link></>
+          ) : (
+            <>{member.name} még nem töltötte ki a profilját (testsúly, nem), ezért csak a saját testsúlyos gyakorlatai számítanak.</>
+          )}
+        </div>
+      )}
+
+      <div className="card p-3">
+        <BodyMap results={results} selected={sel} onSelect={setSel} />
+        <LevelLegend />
+      </div>
+
+      {r ? (
+        <Card title={MUSCLES[r.muscle]} right={r.level != null && <LevelChip level={r.level} />}>
+          {r.exercises.length === 0 ? (
+            <p className="text-sm text-zinc-500">
+              Ehhez az izomcsoporthoz még nincs mért gyakorlat. Ilyenek számítanak: {Object.entries(STANDARDS).filter(([, s]) => s.muscles.includes(r.muscle)).map(([n]) => n).join(', ')}.
+            </p>
+          ) : (
+            <ul className="space-y-2">
+              {r.exercises.map((x) => (
+                <li key={x.exercise.id} className="text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <Link to={`/exercises/${x.exercise.id}`} className="font-medium">{x.exercise.name}</Link>
+                    <LevelChip level={Math.floor(x.score)} />
+                  </div>
+                  <div className="text-zinc-400">Csúcs: {x.best}</div>
+                  {x.nextTarget && <div className="text-xs text-zinc-500">Következő szint – {x.nextTarget}</div>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      ) : (
+        <p className="text-center text-sm text-zinc-500">Koppints egy izomcsoportra a részletekért.</p>
+      )}
+
+      <Card title="Összesítés">
+        <ul className="divide-y divide-zinc-800 text-sm">
+          {ranked.map((x) => (
+            <li key={x.muscle}>
+              <button className="flex w-full items-center justify-between py-2 text-left" onClick={() => setSel(x.muscle)}>
+                <span>{MUSCLES[x.muscle]}</span>
+                {x.level != null ? <LevelChip level={x.level} /> : <span className="text-xs text-zinc-500">nincs adat</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      <p className="text-xs leading-relaxed text-zinc-500">
+        A szintet a gyakorlatonkénti legjobb becsült 1RM (Epley-képlet) és a testsúly aránya adja, nemhez és korhoz igazítva;
+        testsúlyos gyakorlatoknál a max ismétlésszám, plankónál az idő. Kézisúlyzónál egy súlyzó súlya számít.
+        A küszöbök nyilvános erőszint-táblázatok (pl. strengthlevel.com, Jeff Nippard szintjei) alapján készült becslések, tájékoztató jellegűek.
+      </p>
+    </div>
+  )
+}
+
+function LevelChip({ level }: { level: number }) {
+  const l = LEVELS[Math.min(4, Math.max(0, level))]
+  return (
+    <span className="flex items-center gap-1 rounded-full border border-zinc-700 px-2 py-0.5 text-xs">
+      <span className="h-2 w-2 rounded-full" style={{ background: l.color }} />{l.name}
+    </span>
+  )
+}

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { lazy, Suspense, useCallback, useState } from 'react'
 import { HashRouter, NavLink, Route, Routes } from 'react-router-dom'
 import { AppProvider, useApp } from './lib/store'
 import { checkGroupCode, getGroupCode, isConfigured, setGroupCode } from './lib/supabase'
@@ -10,6 +10,8 @@ import Templates from './pages/Templates'
 import TemplateEdit from './pages/TemplateEdit'
 import Exercises from './pages/Exercises'
 import ExerciseDetail from './pages/ExerciseDetail'
+const Stats = lazy(() => import('./pages/Stats'))
+import Profile from './pages/Profile'
 
 export default function App() {
   const [code, setCode] = useState(getGroupCode())
@@ -97,6 +99,8 @@ function Gate() {
           <Route path="/templates/:id" element={<TemplateEdit />} />
           <Route path="/exercises" element={<Exercises />} />
           <Route path="/exercises/:id" element={<ExerciseDetail />} />
+          <Route path="/stats" element={<Suspense fallback={<p className="p-6 text-zinc-500">Betöltés…</p>}><Stats /></Suspense>} />
+          <Route path="/profile" element={<Profile />} />
         </Routes>
       </div>
       <BottomNav />
@@ -108,14 +112,15 @@ function BottomNav() {
   const items = [
     { to: '/', label: 'Főoldal', icon: '🏠' },
     { to: '/history', label: 'Előzmények', icon: '📅' },
+    { to: '/stats', label: 'Statisztika', icon: '📈' },
     { to: '/templates', label: 'Sablonok', icon: '📋' },
     { to: '/exercises', label: 'Gyakorlatok', icon: '🏋️' },
   ]
   return (
     <nav className="fixed inset-x-0 bottom-0 border-t border-zinc-800 bg-zinc-950/95 backdrop-blur" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
-      <div className="mx-auto grid max-w-xl grid-cols-4">
+      <div className="mx-auto grid max-w-xl grid-cols-5">
         {items.map((i) => (
-          <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => `flex flex-col items-center py-2 text-xs ${isActive ? 'text-emerald-400' : 'text-zinc-400'}`}>
+          <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => `flex flex-col items-center py-2 text-[11px] ${isActive ? 'text-emerald-400' : 'text-zinc-400'}`}>
             <span className="text-xl leading-6">{i.icon}</span>
             {i.label}
           </NavLink>

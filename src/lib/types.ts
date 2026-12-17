@@ -1,6 +1,14 @@
 export type TrackingType = 'weight_reps' | 'reps' | 'distance_time' | 'time'
 
-export interface Member { id: string; name: string; color: string }
+export interface Member {
+  id: string
+  name: string
+  color: string
+  sex: 'male' | 'female' | null
+  birth_year: number | null
+  height_cm: number | null
+  body_weight_kg: number | null
+}
 
 export interface Exercise {
   id: string

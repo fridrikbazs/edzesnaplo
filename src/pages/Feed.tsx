@@ -15,7 +15,7 @@ function startOfWeek(d = new Date()) {
 }
 
 export default function Feed() {
-  const { me, members, exercises, exerciseById, setMe } = useApp()
+  const { me, members, exercises, exerciseById } = useApp()
   const nav = useNavigate()
   const [sessions, setSessions] = useState<SessionFull[] | null>(null)
   const [active, setActive] = useState<{ id: string; name: string } | null>(null)
@@ -55,7 +55,7 @@ export default function Feed() {
     <>
       <Header
         title={`Szia, ${me!.name}!`}
-        right={<button className="btn-ghost text-sm" onClick={() => setMe(null)}>Váltás</button>}
+        right={<Link to="/profile" className="btn-ghost text-sm">👤 Profil</Link>}
       />
       <div className="space-y-5 p-3">
         {active ? (
