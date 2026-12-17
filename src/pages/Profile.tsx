@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { Bell, BellOff } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Header from '../components/Header'
 import { parseNum } from '../lib/format'
+import { currentSubscription, disablePush, enablePush, isIosBrowser, pushConfigured, pushSupported } from '../lib/push'
 import { useApp } from '../lib/store'
 import { db, must } from '../lib/supabase'
 
@@ -68,6 +70,7 @@ export default function Profile() {
           {msg && <p className={msg.ok ? 'text-emerald-400' : 'text-red-400'}>{msg.text}</p>}
           <button className="btn w-full" disabled={busy} onClick={save}>Mentés</button>
         </div>
+        <PushCard memberId={me!.id} />
         <button className="btn-secondary w-full" onClick={() => nav('/stats?tab=body')}>Izomtérkép megnyitása</button>
         <div className="flex gap-2">
           <button className="btn-ghost flex-1" onClick={() => setMe(null)}>Másik tag vagyok</button>
@@ -75,5 +78,46 @@ export default function Profile() {
         </div>
       </div>
     </>
+  )
+}
+
+/** Push értesítések (edzésmeghívások) be- és kikapcsolása ezen az eszközön. */
+function PushCard({ memberId }: { memberId: string }) {
+  const [on, setOn] = useState<boolean | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  useEffect(() => { currentSubscription().then((s) => setOn(Boolean(s))).catch(() => setOn(false)) }, [])
+
+  if (!pushConfigured) return null
+  let text = 'Értesítést kapsz, ha valaki edzeni hív, vagy válaszol a meghívásodra.'
+  if (!pushSupported()) text = isIosBrowser()
+    ? 'iPhone-on az értesítésekhez tedd ki az appot a kezdőképernyőre (Safari: Megosztás → Főképernyőhöz adás), és onnan nyisd meg. iOS 16.4 vagy újabb kell.'
+    : 'Ez a böngésző nem támogatja az értesítéseket.'
+  else if (Notification.permission === 'denied') text = 'Az értesítések le vannak tiltva ennél az oldalnál. A böngésző vagy a telefon beállításaiban engedélyezheted.'
+
+  async function toggle() {
+    setBusy(true)
+    setMsg(null)
+    try {
+      if (on) { await disablePush(); setOn(false) } else { await enablePush(memberId); setOn(true) }
+    } catch (e) {
+      setMsg((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="card space-y-3">
+      <div className="flex items-center gap-3">
+        {on ? <Bell size={20} className="text-accent" /> : <BellOff size={20} className="text-zinc-500" />}
+        <div className="flex-1 font-semibold">Értesítések ezen az eszközön</div>
+        {pushSupported() && Notification.permission !== 'denied' && on !== null && (
+          <button className={on ? 'chip-on' : 'chip'} disabled={busy} onClick={toggle} aria-pressed={on}>{on ? 'Bekapcsolva' : 'Kikapcsolva'}</button>
+        )}
+      </div>
+      <p className="text-sm text-zinc-400">{text}</p>
+      {msg && <p className="text-sm text-red-400">{msg}</p>}
+    </div>
   )
 }

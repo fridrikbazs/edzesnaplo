@@ -69,3 +69,18 @@ export interface SessionComment { id: string; session_id: string; member_id: str
 
 export interface Plan { id: string; member_id: string; name: string; active: boolean; created_at: string }
 export interface PlanDay { id: string; plan_id: string; template_id: string; weekday: number | null; position: number }
+
+export type InviteStatus = 'pending' | 'accepted' | 'declined' | 'proposed'
+export interface Invite {
+  id: string
+  from_member: string
+  to_member: string
+  template_id: string | null
+  title: string
+  starts_at: string
+  status: InviteStatus
+  proposed_at: string | null
+  note: string | null
+  created_at: string
+  updated_at: string
+}
