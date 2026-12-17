@@ -99,7 +99,7 @@ function PushCard({ memberId }: { memberId: string }) {
     setBusy(true)
     setMsg(null)
     try {
-      if (on) { await disablePush(); setOn(false) } else { await enablePush(memberId); setOn(true) }
+      if (on) { await disablePush(); setOn(false) } else { await enablePush(memberId, setMsg); setOn(true); setMsg('Kész! Ezen a telefonon mostantól kapsz értesítést.') }
     } catch (e) {
       setMsg((e as Error).message)
     } finally {
@@ -113,11 +113,11 @@ function PushCard({ memberId }: { memberId: string }) {
         {on ? <Bell size={20} className="text-accent" /> : <BellOff size={20} className="text-zinc-500" />}
         <div className="flex-1 font-semibold">Értesítések ezen az eszközön</div>
         {pushSupported() && Notification.permission !== 'denied' && on !== null && (
-          <button className={on ? 'chip-on' : 'chip'} disabled={busy} onClick={toggle} aria-pressed={on}>{on ? 'Bekapcsolva' : 'Kikapcsolva'}</button>
+          <button className={on ? 'chip-on' : 'btn px-3 py-1.5 text-sm'} disabled={busy} onClick={toggle} aria-pressed={on}>{busy ? '…' : on ? 'Bekapcsolva' : 'Bekapcsolom'}</button>
         )}
       </div>
       <p className="text-sm text-zinc-400">{text}</p>
-      {msg && <p className="text-sm text-red-400">{msg}</p>}
+      {msg && <p className={`text-sm ${busy ? 'text-zinc-300' : on ? 'text-accent' : 'text-red-400'}`}>{msg}</p>}
     </div>
   )
 }

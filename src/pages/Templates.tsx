@@ -100,6 +100,12 @@ export default function Templates() {
             <h2 className="label">Saját sablonjaim</h2>
             {mine.length === 0 && <p className="text-zinc-500">Még nincs sablonod. Készíts egyet, pl. „Push nap”.</p>}
             {mine.map(card)}
+            {otherMembers.length === 0 && (
+              <>
+                <h2 className="label pt-2">A többiek sablonjai</h2>
+                <p className="text-sm text-zinc-500">A többiek még nem készítettek sablont. Amint valaki ment egyet, itt megjelenik, és át is veheted.</p>
+              </>
+            )}
             {otherMembers.length > 0 && (
               <>
                 <h2 className="label pt-2">A többiek sablonjai</h2>

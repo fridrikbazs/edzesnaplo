@@ -1,5 +1,5 @@
 /** Push értesítések: feliratkozás a telefonon, és küldés a Vercel /api/push függvényén át. */
-import { getGroupCode, db, must } from './supabase'
+import { getGroupCode, db } from './supabase'
 
 const PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
 
@@ -27,16 +27,36 @@ export async function currentSubscription(): Promise<PushSubscription | null> {
   return (await reg?.pushManager.getSubscription()) ?? null
 }
 
+function withTimeout<T>(p: Promise<T>, ms: number, msg: string): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(msg)), ms))])
+}
+
 /** Engedélykérés és feliratkozás; a feliratkozást a tag nevén elmentjük. */
-export async function enablePush(memberId: string): Promise<void> {
+export async function enablePush(memberId: string, step: (s: string) => void = () => {}): Promise<void> {
   if (!pushSupported()) throw new Error('Ez a böngésző nem támogatja az értesítéseket.')
   if (!PUBLIC_KEY) throw new Error('Az értesítések még nincsenek beállítva (VAPID kulcs hiányzik a Vercelen).')
+  step('Engedélyezd az értesítéseket a felugró kérdésnél (Chrome-ban lehet, hogy csak egy kis harang ikon jelenik meg a címsorban).')
   const perm = await Notification.requestPermission()
-  if (perm !== 'granted') throw new Error('Nem engedélyezted az értesítéseket. A böngésző / telefon beállításaiban tudod bekapcsolni.')
-  const reg = await navigator.serviceWorker.ready
-  const sub = (await reg.pushManager.getSubscription()) ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(PUBLIC_KEY) })
+  if (perm !== 'granted') throw new Error('Nem engedélyezted az értesítéseket. Chrome: a címsor melletti ikon (vagy hosszan nyomva az app ikonját: Alkalmazásinfó) → Értesítések → Engedélyezés, utána próbáld újra.')
+  step('Feliratkozás…')
+  const reg = await withTimeout(navigator.serviceWorker.ready, 10000, 'Az app háttérfolyamata (service worker) nem indult el. Zárd be teljesen az appot, nyisd meg újra, és próbáld újra.')
+  let sub = await reg.pushManager.getSubscription()
+  if (!sub) {
+    try {
+      sub = await withTimeout(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(PUBLIC_KEY.trim()) }), 20000, 'A push szolgáltatás nem válaszolt. Nézd meg, hogy van-e net, és próbáld újra.')
+    } catch (e) {
+      const m = (e as Error).message
+      if (/applicationServerKey|InvalidAccessError|not valid/i.test(m) || (e as Error).name === 'InvalidAccessError')
+        throw new Error('A Vercelen megadott VITE_VAPID_PUBLIC_KEY hibás (pl. szóköz vagy hiányzó karakter került bele). Másold be újra a kulcsfájlból, és redeployolj.')
+      throw e
+    }
+  }
   const json = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } }
-  must(await db().from('push_subscriptions').upsert({ member_id: memberId, endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth }, { onConflict: 'endpoint' }))
+  const { error } = await db().from('push_subscriptions').upsert({ member_id: memberId, endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth }, { onConflict: 'endpoint' })
+  if (error) {
+    if (/push_subscriptions|schema cache|does not exist/i.test(error.message)) throw new Error('Hiányzik az adatbázis frissítés: futtasd le a 006_invites_push.sql-t a Supabase-ben.')
+    throw new Error(error.message)
+  }
 }
 
 export async function disablePush(): Promise<void> {
