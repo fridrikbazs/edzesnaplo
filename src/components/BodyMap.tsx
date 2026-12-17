@@ -1,9 +1,7 @@
 import type { ReactNode } from 'react'
 import { LEVELS, MUSCLES, type MuscleId, type MuscleResult } from '../lib/strength'
 
-const NO_DATA = '#3f3f46'
-const SKIN = '#202024'
-const OUTLINE = '#3a3a40'
+const NO_DATA = '#26262b'
 
 type Props = {
   results: Record<MuscleId, MuscleResult>
@@ -11,101 +9,170 @@ type Props = {
   onSelect: (m: MuscleId) => void
 }
 
-/** Stilizált emberi alak elölről és hátulról, izomcsoportonként színezve. */
+/**
+ * Anatómiai stílusú emberi alak elölről és hátulról.
+ * Az izmok szintenként színezettek, a mért izmok enyhén világítanak.
+ * Minden figura a saját 200×420-as koordinátarendszerében van, x=100 a középvonal.
+ */
 export default function BodyMap({ results, selected, onSelect }: Props) {
-  const fill = (m: MuscleId) => {
+  const color = (m: MuscleId) => {
     const l = results[m].level
-    return l == null ? NO_DATA : LEVELS[l].color
+    return l == null ? null : LEVELS[l].color
   }
-  const muscle = (m: MuscleId, shape: ReactNode, key: string) => (
-    <g
-      key={key}
-      role="button"
-      aria-label={MUSCLES[m]}
-      onClick={() => onSelect(m)}
-      style={{ cursor: 'pointer' }}
-      fill={fill(m)}
-      fillOpacity={selected && selected !== m ? 0.55 : 0.95}
-      stroke={selected === m ? '#fafafa' : '#09090b'}
-      strokeWidth={selected === m ? 2 : 1.5}
-    >
-      <title>{MUSCLES[m]}</title>
-      {shape}
-    </g>
-  )
-  /** A bal oldali alakzatot a tükörképével együtt rajzolja ki. */
-  const both = (m: MuscleId, shape: ReactNode, key: string) => (
+
+  const muscle = (m: MuscleId, shapes: ReactNode, key: string) => {
+    const c = color(m)
+    const dim = selected != null && selected !== m
+    return (
+      <g
+        key={key}
+        role="button"
+        aria-label={MUSCLES[m]}
+        onClick={() => onSelect(m)}
+        style={{ cursor: 'pointer', transition: 'opacity 150ms' }}
+        opacity={dim ? 0.45 : 1}
+        filter={c && !dim ? 'url(#bm-glow)' : undefined}
+      >
+        <title>{MUSCLES[m]}</title>
+        <g fill={c ?? NO_DATA} stroke="#000" strokeWidth="1.2" strokeLinejoin="round">{shapes}</g>
+        {/* fényes él a plasztikusságért */}
+        <g fill="url(#bm-sheen)" pointerEvents="none">{shapes}</g>
+        {selected === m && <g fill="none" stroke="#fff" strokeWidth="1.6" pointerEvents="none">{shapes}</g>}
+      </g>
+    )
+  }
+  const mirror = (node: ReactNode) => <g transform="translate(200,0) scale(-1,1)">{node}</g>
+  const both = (m: MuscleId, shapes: ReactNode, key: string) => (
     <g key={key}>
-      {muscle(m, shape, `${key}-l`)}
-      <g transform="translate(200,0) scale(-1,1)">{muscle(m, shape, `${key}-r`)}</g>
+      {muscle(m, shapes, `${key}-l`)}
+      {mirror(muscle(m, shapes, `${key}-r`))}
     </g>
   )
 
+  const halfSilhouette = (
+    <>
+      {/* törzs fele */}
+      <path d="M100,56 L92,57 Q80,62 66,66 Q52,70 49,86 Q46,100 46,112 Q44,130 42,150 Q38,172 35,198 Q34,208 38,214 Q44,214 46,206 Q50,184 56,160 Q60,146 62,128 Q66,150 68,178 Q66,196 66,208 Q62,246 66,286 Q66,300 68,312 Q64,334 70,366 L72,380 Q66,388 72,392 L88,392 Q92,386 88,378 Q90,350 90,330 Q92,312 92,298 Q96,260 98,222 L100,214 Z" />
+    </>
+  )
   const silhouette = (
-    <g fill={SKIN} stroke={OUTLINE} strokeWidth="1.5">
-      <circle cx="100" cy="32" r="18" />
-      <rect x="92" y="48" width="16" height="14" rx="4" />
-      <path d="M62,64 Q100,54 138,64 L142,110 Q134,150 130,178 L70,178 Q66,150 58,110 Z" />
-      <path d="M70,176 L130,176 L134,198 L100,208 L66,198 Z" />
-      {[false, true].map((mirror) => (
-        <g key={String(mirror)} transform={mirror ? 'translate(200,0) scale(-1,1)' : undefined}>
-          <path d="M60,66 Q44,72 41,100 L38,142 L55,145 L63,104 Z" />
-          <path d="M38,144 L32,198 L45,200 L55,147 Z" />
-          <circle cx="38" cy="208" r="7" />
-          <path d="M67,196 Q63,242 72,288 L97,288 Q101,244 100,206 Z" />
-          <path d="M72,290 Q70,332 77,372 L92,372 Q97,332 97,290 Z" />
-          <ellipse cx="84" cy="379" rx="11" ry="5" />
-        </g>
-      ))}
+    <g fill="url(#bm-skin)" stroke="rgba(255,255,255,0.09)" strokeWidth="1">
+      <ellipse cx="100" cy="30" rx="15" ry="19" />
+      <path d="M92,44 L108,44 L110,58 L90,58 Z" />
+      {halfSilhouette}
+      {mirror(halfSilhouette)}
     </g>
   )
+
+  // --- közös formák ---
+  const deltoid = <path d="M70,66 Q56,65 50,80 Q48,94 54,106 Q60,94 64,86 Q68,76 76,70 Z" />
+  const upperArm = <path d="M55,106 Q47,118 47,134 Q48,146 54,152 Q61,140 62,124 Q62,112 55,106 Z" />
+  const forearm = <path d="M47,154 Q41,172 39,196 L46,198 Q53,178 58,156 Z" />
 
   const front = (
     <g>
       {silhouette}
-      {both('shoulders', <ellipse cx="60" cy="77" rx="13" ry="11" />, 'f-delt')}
-      {both('chest', <path d="M98,70 Q80,67 69,78 Q64,96 74,106 Q88,111 98,104 Z" />, 'f-chest')}
-      {both('biceps', <ellipse cx="50" cy="113" rx="8" ry="18" transform="rotate(8 50 113)" />, 'f-bi')}
-      {muscle('abs', <rect x="86" y="110" width="28" height="60" rx="9" />, 'f-abs')}
-      {both('quads', <path d="M70,206 Q67,246 76,282 L94,282 Q99,246 98,212 Z" />, 'f-quad')}
-      {both('calves', <ellipse cx="84" cy="326" rx="8" ry="24" />, 'f-calf')}
+      {/* nem mért, díszítő részek */}
+      <g fill="#1c1c20" stroke="#000" strokeWidth="1">
+        {forearm}{mirror(forearm)}
+        <path d="M97,206 Q92,232 96,262 L99,262 L99,206 Z" />{mirror(<path d="M97,206 Q92,232 96,262 L99,262 L99,206 Z" />)}
+        <path d="M82,300 Q86,326 84,352 L88,352 Q92,326 90,300 Z" />{mirror(<path d="M82,300 Q86,326 84,352 L88,352 Q92,326 90,300 Z" />)}
+      </g>
+      {both('shoulders', deltoid, 'f-delt')}
+      {both('chest', <path d="M99,72 L99,110 Q88,116 76,111 Q63,105 61,92 Q64,78 78,72 Q90,68 99,72 Z" />, 'f-pec')}
+      {both('biceps', upperArm, 'f-bi')}
+      {both('abs', <>
+        <rect x="87" y="115" width="12" height="15" rx="4" />
+        <rect x="87" y="132" width="12" height="15" rx="4" />
+        <rect x="87" y="149" width="12" height="15" rx="4" />
+        <path d="M87,166 L99,166 L99,192 Q92,188 88,180 Z" />
+        <path d="M75,114 Q70,140 75,168 L85,178 L85,118 Z" />
+      </>, 'f-abs')}
+      {both('quads', <>
+        <path d="M70,206 Q62,240 67,280 Q72,290 79,286 Q77,246 81,210 Z" />
+        <path d="M82,208 Q78,246 81,284 Q88,292 94,280 Q98,246 95,212 Z" />
+        <path d="M88,270 Q84,288 92,294 Q99,286 96,270 Z" />
+      </>, 'f-quad')}
+      {both('calves', <path d="M71,302 Q65,326 71,352 L80,352 Q83,326 80,302 Z" />, 'f-calf')}
     </g>
   )
 
   const back = (
     <g>
       {silhouette}
-      {muscle('back', <path d="M100,58 L78,70 Q90,94 100,120 Q110,94 122,70 Z" />, 'b-traps')}
-      {both('back', <path d="M75,86 Q63,112 73,150 L96,162 L98,124 Q88,102 75,86 Z" />, 'b-lat')}
-      {both('shoulders', <ellipse cx="60" cy="77" rx="13" ry="11" />, 'b-delt')}
-      {both('triceps', <ellipse cx="50" cy="113" rx="8" ry="18" transform="rotate(8 50 113)" />, 'b-tri')}
-      {both('glutes', <ellipse cx="86" cy="191" rx="15" ry="15" />, 'b-glute')}
-      {both('hamstrings', <path d="M70,210 Q67,248 76,284 L94,284 Q99,248 98,214 Z" />, 'b-ham')}
-      {both('calves', <ellipse cx="84" cy="322" rx="10" ry="26" />, 'b-calf')}
+      <g fill="#1c1c20" stroke="#000" strokeWidth="1">
+        {forearm}{mirror(forearm)}
+      </g>
+      {muscle('back', <path d="M100,52 Q88,60 72,67 Q86,74 92,92 L100,124 L108,92 Q114,74 128,67 Q112,60 100,52 Z" />, 'b-trap')}
+      {both('back', <>
+        <path d="M74,86 Q61,104 65,130 Q71,152 90,166 L98,170 L98,128 Q90,106 74,86 Z" />
+        <path d="M93,130 L99,130 L99,184 L91,184 Q89,156 93,130 Z" />
+      </>, 'b-lat')}
+      {both('shoulders', deltoid, 'b-delt')}
+      {both('triceps', upperArm, 'b-tri')}
+      {both('glutes', <path d="M99,186 Q80,180 72,196 Q69,214 81,222 Q94,227 99,218 Z" />, 'b-glute')}
+      {both('hamstrings', <>
+        <path d="M70,228 Q63,256 69,286 L81,290 Q83,258 83,230 Z" />
+        <path d="M86,230 Q85,260 88,290 L97,288 Q100,258 97,228 Z" />
+      </>, 'b-ham')}
+      {both('calves', <>
+        <path d="M72,300 Q63,322 71,350 Q77,357 82,348 Q86,322 84,300 Z" />
+        <path d="M86,300 Q84,322 88,348 Q94,354 96,346 Q100,322 94,300 Z" />
+      </>, 'b-calf')}
     </g>
   )
 
   return (
-    <svg viewBox="0 0 400 410" className="mx-auto w-full max-w-md" role="img" aria-label="Izomtérkép elölről és hátulról">
+    <svg viewBox="0 0 400 425" className="mx-auto w-full max-w-md select-none" role="img" aria-label="Izomtérkép elölről és hátulról">
+      <defs>
+        <radialGradient id="bm-spot" cx="50%" cy="45%" r="60%">
+          <stop offset="0%" stopColor="#34d399" stopOpacity="0.10" />
+          <stop offset="60%" stopColor="#34d399" stopOpacity="0.02" />
+          <stop offset="100%" stopColor="#000" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="bm-skin" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#1b1b1f" />
+          <stop offset="100%" stopColor="#0e0e10" />
+        </linearGradient>
+        <linearGradient id="bm-sheen" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#fff" stopOpacity="0.28" />
+          <stop offset="45%" stopColor="#fff" stopOpacity="0.04" />
+          <stop offset="100%" stopColor="#000" stopOpacity="0.25" />
+        </linearGradient>
+        <filter id="bm-glow" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="3.5" result="blur" />
+          <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.55 0" result="soft" />
+          <feMerge><feMergeNode in="soft" /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
+        <pattern id="bm-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <path d="M20,0 L0,0 0,20" fill="none" stroke="rgba(255,255,255,0.035)" strokeWidth="1" />
+        </pattern>
+      </defs>
+      <rect width="400" height="425" fill="url(#bm-grid)" />
+      <ellipse cx="200" cy="200" rx="200" ry="210" fill="url(#bm-spot)" />
+      <ellipse cx="100" cy="396" rx="38" ry="5" fill="#000" opacity="0.6" />
+      <ellipse cx="300" cy="396" rx="38" ry="5" fill="#000" opacity="0.6" />
       <g>{front}</g>
       <g transform="translate(200,0)">{back}</g>
-      <text x="100" y="402" textAnchor="middle" fontSize="12" fill="#a1a1aa">Elöl</text>
-      <text x="300" y="402" textAnchor="middle" fontSize="12" fill="#a1a1aa">Hátul</text>
+      <text x="100" y="418" textAnchor="middle" fontSize="10" letterSpacing="2" fill="#71717a">ELÖL</text>
+      <text x="300" y="418" textAnchor="middle" fontSize="10" letterSpacing="2" fill="#71717a">HÁTUL</text>
     </svg>
   )
 }
 
 export function LevelLegend() {
   return (
-    <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-xs text-zinc-300">
+    <div className="mt-2 grid grid-cols-6 gap-1 text-[10px] text-zinc-400">
       {LEVELS.map((l) => (
-        <span key={l.name} className="flex items-center gap-1">
-          <span className="h-3 w-3 rounded-sm" style={{ background: l.color }} />{l.name}
-        </span>
+        <div key={l.name} className="flex flex-col items-center gap-1">
+          <span className="h-1.5 w-full rounded-full" style={{ background: l.color, boxShadow: `0 0 8px ${l.color}66` }} />
+          {l.name}
+        </div>
       ))}
-      <span className="flex items-center gap-1">
-        <span className="h-3 w-3 rounded-sm" style={{ background: NO_DATA }} />Nincs adat
-      </span>
+      <div className="flex flex-col items-center gap-1">
+        <span className="h-1.5 w-full rounded-full" style={{ background: NO_DATA }} />
+        Nincs adat
+      </div>
     </div>
   )
 }

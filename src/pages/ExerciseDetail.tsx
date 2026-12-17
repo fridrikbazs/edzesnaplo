@@ -76,7 +76,7 @@ export default function ExerciseDetail() {
             </div>
             {rows.length === 0 && <p className="text-zinc-500">Még nincs rögzítve.</p>}
             {rows.map((r) => (
-              <Link key={r.id} to={`/session/${r.sessions.id}`} className="card block active:bg-zinc-800">
+              <Link key={r.id} to={`/session/${r.sessions.id}`} className="card block active:bg-white/5">
                 <div className="flex justify-between text-sm">
                   <span className="font-medium">{fmtDate(r.sessions.started_at)}</span>
                   {strength && <span className="text-zinc-400">{Math.round(volume(r.sets)).toLocaleString('hu-HU')} kg volumen</span>}

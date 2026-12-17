@@ -1,3 +1,4 @@
+import { Play } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Header from '../components/Header'
@@ -50,7 +51,7 @@ export default function SessionDetail() {
               : <Stat label="Volumen" value={`${Math.round(st.vol).toLocaleString('hu-HU')} kg`} />}
             <Stat label={st.distance > 0 ? 'Táv' : 'Sorozat'} value={st.distance > 0 ? fmtKm(st.distance) : String(st.setCount)} />
           </div>
-          {!s.finished_at && mine && <Link to={`/workout/${s.id}`} className="btn mt-3 w-full">▶ Folytatás</Link>}
+          {!s.finished_at && mine && <Link to={`/workout/${s.id}`} className="btn mt-3 w-full"><Play size={18} strokeWidth={2} /> Folytatás</Link>}
         </div>
 
         {s.session_exercises.map((se) => {

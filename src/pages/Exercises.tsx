@@ -32,10 +32,10 @@ export default function Exercises() {
         {grouped.map(([muscle, list]) => (
           <section key={muscle}>
             <h2 className="label mb-1">{muscle}</h2>
-            <ul className="card divide-y divide-zinc-800 p-0">
+            <ul className="card divide-y divide-line p-0">
               {list.map((e) => (
                 <li key={e.id}>
-                  <Link to={`/exercises/${e.id}`} className="flex items-center justify-between px-4 py-3 active:bg-zinc-800">
+                  <Link to={`/exercises/${e.id}`} className="flex items-center justify-between px-4 py-3 active:bg-white/5">
                     <span>
                       <span className="block">{e.name}</span>
                       {e.name_en && <span className="block text-xs italic text-zinc-500">{e.name_en}</span>}

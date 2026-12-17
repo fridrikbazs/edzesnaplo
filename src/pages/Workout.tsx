@@ -1,3 +1,4 @@
+import { Check, Timer, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import ExercisePicker from '../components/ExercisePicker'
@@ -87,7 +88,7 @@ export default function Workout() {
     <>
       <Header
         back
-        title={<span>{s.name} <span className="ml-1 text-sm font-normal text-zinc-400">⏱ {fmtDuration(elapsed)}</span></span>}
+        title={<span>{s.name} <span className="ml-2 inline-flex items-center gap-1 align-middle text-sm font-normal text-zinc-400 tabular"><Timer size={14} />{fmtDuration(elapsed)}</span></span>}
         right={<button className="btn px-3 py-2" disabled={busy} onClick={finish}>Kész</button>}
       />
       <div className="space-y-3 p-3">
@@ -106,7 +107,7 @@ export default function Workout() {
           )
         })}
         <button className="btn-secondary w-full" onClick={() => setPicking(true)}>+ Gyakorlat hozzáadása</button>
-        <button className="btn w-full" disabled={busy} onClick={finish}>✔ Edzés befejezése</button>
+        <button className="btn w-full" disabled={busy} onClick={finish}><Check size={18} strokeWidth={2.5} /> Edzés befejezése</button>
         <button className="btn-danger w-full" onClick={() => discard()}>Edzés elvetése</button>
       </div>
       {picking && <ExercisePicker onPick={pick} onClose={() => setPicking(false)} />}
@@ -154,7 +155,7 @@ function ExerciseBlock({ se, ex, prev, onChange, onError }: {
             <p className="text-xs text-zinc-500">Legutóbb: {prev.map((p) => describeSet(ex, p)).join(', ')}</p>
           )}
         </div>
-        <button className="btn-ghost px-2 text-zinc-500" onClick={remove} aria-label="Gyakorlat törlése">✕</button>
+        <button className="icon-btn" onClick={remove} aria-label="Gyakorlat törlése"><X size={18} /></button>
       </div>
       <div className="space-y-1.5">
         {se.sets.map((set, i) => (
@@ -270,11 +271,11 @@ function SetRow({ ex, set, index, hint, onSaved, onDeleted, onError }: {
       {t === 'distance_time' && <>{field(km, setKm, hints.km, 'km')}{field(time, setTime, hints.time || 'pp:mm', 'idő', 'text')}</>}
       {t === 'time' && field(time, setTime, hints.time || 'pp:mm', 'idő', 'text')}
       <button
-        className={`h-10 w-10 shrink-0 rounded-lg text-lg ${set.done ? 'bg-emerald-500 text-zinc-950' : 'bg-zinc-800 text-zinc-400'}`}
+        className={`h-10 w-10 shrink-0 rounded-lg text-lg ${set.done ? 'bg-emerald-500 text-zinc-950' : 'bg-white/5 text-zinc-400'}`}
         onClick={toggleDone}
         aria-label="Sorozat kész"
-      >✓</button>
-      <button className="w-6 shrink-0 text-zinc-600" onClick={remove} aria-label="Sorozat törlése">✕</button>
+      ><Check size={18} strokeWidth={2.5} className="mx-auto" /></button>
+      <button className="flex w-6 shrink-0 justify-center text-zinc-600" onClick={remove} aria-label="Sorozat törlése"><X size={16} /></button>
     </div>
   )
 }

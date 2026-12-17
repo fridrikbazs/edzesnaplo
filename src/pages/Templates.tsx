@@ -1,3 +1,4 @@
+import { Play } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Header from '../components/Header'
@@ -57,7 +58,7 @@ export default function Templates() {
       <p className="text-sm text-zinc-400">
         {[...t.template_exercises].sort((a, b) => a.position - b.position).map((te) => exerciseById(te.exercise_id)?.name).join(', ') || 'Üres sablon'}
       </p>
-      <button className="btn w-full" disabled={busy || t.template_exercises.length === 0} onClick={() => start(t)}>▶ Edzés indítása</button>
+      <button className="btn w-full" disabled={busy || t.template_exercises.length === 0} onClick={() => start(t)}><Play size={18} strokeWidth={2} /> Edzés indítása</button>
     </div>
   )
 

@@ -1,3 +1,4 @@
+import { ChartNoAxesCombined, Check, PersonStanding } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import BodyMap, { LevelLegend } from '../components/BodyMap'
@@ -34,8 +35,8 @@ export default function Stats() {
     <>
       <Header title="Statisztika" />
       <div className="grid grid-cols-2 gap-1 p-3 pb-0">
-        <button className={tab === 'charts' ? 'chip-on py-2' : 'chip py-2'} onClick={() => setParams({}, { replace: true })}>📈 Grafikonok</button>
-        <button className={tab === 'body' ? 'chip-on py-2' : 'chip py-2'} onClick={() => setParams({ tab: 'body' }, { replace: true })}>🧍 Izomtérkép</button>
+        <button className={`${tab === 'charts' ? 'chip-on' : 'chip'} flex items-center justify-center gap-2 py-2`} onClick={() => setParams({}, { replace: true })}><ChartNoAxesCombined size={16} strokeWidth={1.75} /> Grafikonok</button>
+        <button className={`${tab === 'body' ? 'chip-on' : 'chip'} flex items-center justify-center gap-2 py-2`} onClick={() => setParams({ tab: 'body' }, { replace: true })}><PersonStanding size={16} strokeWidth={1.75} /> Izomtérkép</button>
       </div>
       {err && <p className="p-3 text-red-400">{err}</p>}
       {!sessions && !err && <p className="p-3 text-zinc-500">Betöltés…</p>}
@@ -58,7 +59,7 @@ function Card({ title, children, right }: { title: string; children: ReactNode; 
 
 function Tile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-zinc-900 p-3">
+    <div className="rounded-xl bg-panel-2 p-3">
       <div className="text-xl font-bold">{value}</div>
       <div className="text-xs text-zinc-400">{label}</div>
     </div>
@@ -116,7 +117,7 @@ function Charts({ sessions }: { sessions: SessionFull[] }) {
               <button key={x.id} className={`${on ? 'chip-on' : 'chip'} flex items-center gap-1.5`}
                 onClick={() => setOthers(on ? others.filter((o) => o !== x.id) : [...others, x.id])}>
                 <span className="h-2.5 w-2.5 rounded-full" style={{ background: x.color }} />
-                {on ? '✓ ' : ''}{x.name}
+                {on && <Check size={14} strokeWidth={2.5} />}{x.name}
               </button>
             )
           })}
@@ -126,7 +127,7 @@ function Charts({ sessions }: { sessions: SessionFull[] }) {
       <div className="grid grid-cols-3 gap-2">
         <Tile label="edzés" value={String(mine.length)} />
         <Tile label="edzés / hét" value={(mine.length / periodWeeks).toLocaleString('hu-HU', { maximumFractionDigits: 1 })} />
-        <Tile label="hét egymás után" value={`${weekStreak(sessions, me!.id)} 🔥`} />
+        <Tile label="hét egymás után" value={String(weekStreak(sessions, me!.id))} />
         <Tile label="volumen" value={`${(totalVol / 1000).toLocaleString('hu-HU', { maximumFractionDigits: 1 })} t`} />
         <Tile label="futás" value={`${totalKm.toLocaleString('hu-HU', { maximumFractionDigits: 1 })} km`} />
         <Tile label="edzésidő" value={`${Math.round(totalMin / 60)} óra`} />
@@ -208,7 +209,7 @@ function Charts({ sessions }: { sessions: SessionFull[] }) {
                     <span>{i + 1}. {e?.name}</span>
                     <span className="text-zinc-400">{f.sessions} alkalom · {f.sets} sorozat</span>
                   </div>
-                  <div className="mt-1 h-1.5 rounded-full bg-zinc-800">
+                  <div className="mt-1 h-1.5 rounded-full bg-white/5">
                     <div className="h-1.5 rounded-full" style={{ width: `${pct}%`, background: me!.color }} />
                   </div>
                 </Link>
@@ -228,7 +229,7 @@ function Charts({ sessions }: { sessions: SessionFull[] }) {
           )}
           <tbody>
             {prs.map((p) => (
-              <tr key={p.exerciseId} className="border-t border-zinc-800">
+              <tr key={p.exerciseId} className="border-t border-line">
                 <td className="py-1.5">
                   <Link to={`/exercises/${p.exerciseId}`}>{exerciseById(p.exerciseId)?.name}</Link>
                   <div className="text-xs text-zinc-500">{fmtDate(p.date)}</div>
@@ -305,7 +306,7 @@ function Body({ sessions }: { sessions: SessionFull[] }) {
       )}
 
       <Card title="Összesítés">
-        <ul className="divide-y divide-zinc-800 text-sm">
+        <ul className="divide-y divide-line text-sm">
           {ranked.map((x) => (
             <li key={x.muscle}>
               <button className="flex w-full items-center justify-between py-2 text-left" onClick={() => setSel(x.muscle)}>
@@ -329,7 +330,7 @@ function Body({ sessions }: { sessions: SessionFull[] }) {
 function LevelChip({ level }: { level: number }) {
   const l = LEVELS[Math.min(4, Math.max(0, level))]
   return (
-    <span className="flex items-center gap-1 rounded-full border border-zinc-700 px-2 py-0.5 text-xs">
+    <span className="flex items-center gap-1 rounded-full border border-line-2 px-2 py-0.5 text-xs">
       <span className="h-2 w-2 rounded-full" style={{ background: l.color }} />{l.name}
     </span>
   )

@@ -1,3 +1,4 @@
+import { CircleUserRound, ClipboardList, Footprints, Play, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Header from '../components/Header'
@@ -55,16 +56,16 @@ export default function Feed() {
     <>
       <Header
         title={`Szia, ${me!.name}!`}
-        right={<Link to="/profile" className="btn-ghost text-sm">👤 Profil</Link>}
+        right={<Link to="/profile" className="icon-btn text-zinc-300" aria-label="Profil"><CircleUserRound size={24} strokeWidth={1.5} /></Link>}
       />
       <div className="space-y-5 p-3">
         {active ? (
-          <Link to={`/workout/${active.id}`} className="btn w-full">▶ Folyamatban: {active.name}</Link>
+          <Link to={`/workout/${active.id}`} className="btn w-full"><Play size={18} strokeWidth={2} /> Folyamatban: {active.name}</Link>
         ) : (
           <div className="grid grid-cols-3 gap-2">
-            <button className="btn col-span-3" disabled={busy} onClick={() => start('empty')}>+ Új edzés</button>
-            <Link to="/templates" className="btn-secondary col-span-2">📋 Sablonból</Link>
-            <button className="btn-secondary" disabled={busy} onClick={() => start('run')}>🏃 Futás</button>
+            <button className="btn col-span-3" disabled={busy} onClick={() => start('empty')}><Plus size={20} strokeWidth={2.25} /> Új edzés</button>
+            <Link to="/templates" className="btn-secondary col-span-2"><ClipboardList size={18} strokeWidth={1.75} /> Sablonból</Link>
+            <button className="btn-secondary" disabled={busy} onClick={() => start('run')}><Footprints size={18} strokeWidth={1.75} /> Futás</button>
           </div>
         )}
 
