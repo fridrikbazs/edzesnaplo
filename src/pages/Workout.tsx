@@ -6,11 +6,12 @@ import Header from '../components/Header'
 import RestTimer, { startRest, stopRest } from '../components/RestTimer'
 import SubstituteSheet from '../components/SubstituteSheet'
 import { describeSet, fmtDuration, parseDuration, parseNum } from '../lib/format'
+import { RATING_LABEL, recommend } from '../lib/progression'
 import { fetchHistory, recordsBroken, withSession, type History } from '../lib/records'
 import { useApp } from '../lib/store'
-import type { Exercise, WorkoutSet } from '../lib/types'
+import type { Exercise, Rating, WorkoutSet } from '../lib/types'
 import {
-  addExercise, addSet, discardLocal, fillFromPrevious, finishLocal, loadDraft, removeExercise, removeSet,
+  addExercise, addSet, applyValues, discardLocal, pendingAutoSets, rateExercise, fillFromPrevious, finishLocal, loadDraft, removeExercise, removeSet,
   swapExercise, updateSet, useDraft, type DraftExercise, type DraftSet,
 } from '../lib/workout'
 
@@ -20,7 +21,7 @@ export default function Workout() {
   const nav = useNavigate()
   const s = useDraft(id!)
   const [status, setStatus] = useState<'loading' | 'ok' | 'missing' | 'finished'>('loading')
-  const [hist, setHist] = useState<History>({ prev: {}, bests: {} })
+  const [hist, setHist] = useState<History | null>(null)
   const [picking, setPicking] = useState<null | { replace?: string }>(null)
   const [swapping, setSwapping] = useState<DraftExercise | null>(null)
   const [menu, setMenu] = useState(false)
@@ -32,8 +33,23 @@ export default function Workout() {
     loadDraft(id!)
       .then((d) => setStatus(!d ? 'missing' : d.finished_at ? 'finished' : 'ok'))
       .catch((e) => { setErr(`Nem sikerült betölteni (nincs net?): ${e.message}`); setStatus('missing') })
-    fetchHistory(me!.id).then(setHist).catch(() => {})
+    fetchHistory(me!.id).then(setHist).catch(() => setHist({ prev: {}, bests: {} }))
   }, [id, me])
+
+  // ajánlott súly / ismétlés beírása az új gyakorlatokba (egyszer gyakorlatonként)
+  useEffect(() => {
+    if (!s || !hist || s.finished_at) return
+    for (const se of s.session_exercises) {
+      if (se.recApplied || se.sets.some((x) => x.done)) continue
+      const ex = exerciseById(se.exercise_id)
+      if (!ex) continue
+      const rec = recommend(ex, hist.prev[ex.id] ?? [], hist.rating?.[ex.id], se.sets.length > 1 ? se.sets.length : undefined)
+      if (rec) applyValues(s.id, se.id, rec.sets, true)
+      else if (se.target && (se.target.reps != null || se.target.kg != null))
+        applyValues(s.id, se.id, se.sets.map(() => ({ reps: se.target!.reps, weight_kg: se.target!.kg, distance_m: null, duration_s: null, is_warmup: false })))
+      else applyValues(s.id, se.id, [])
+    }
+  }, [s, hist, exerciseById])
 
   useEffect(() => {
     if (!toast) return
@@ -49,7 +65,9 @@ export default function Workout() {
   async function finish() {
     ;(document.activeElement as HTMLElement | null)?.blur()
     await new Promise((r) => setTimeout(r, 50)) // a blur-mentés lefusson
-    if (finishLocal(s!.id)) {
+    const auto = pendingAutoSets(s!.id)
+    const includeAuto = auto > 0 && confirm(`${auto} sorozat ki van töltve (ajánlás / legutóbbi érték), de nincs kipipálva. Ezeket is elvégezted?\n\nOK: mentjük őket is · Mégse: kimaradnak`)
+    if (finishLocal(s!.id, includeAuto)) {
       stopRest()
       nav(`/session/${s!.id}`, { replace: true })
       return
@@ -99,8 +117,9 @@ export default function Workout() {
               sessionId={s.id}
               se={se}
               ex={ex}
-              prev={hist.prev[se.exercise_id] ?? []}
-              best={hist.bests[se.exercise_id]}
+              prev={hist?.prev[se.exercise_id] ?? []}
+              lastRating={hist?.rating?.[se.exercise_id] ?? null}
+              best={hist?.bests[se.exercise_id]}
               onSwap={() => setSwapping(se)}
               onError={setErr}
               onRecord={setToast}
@@ -122,7 +141,7 @@ export default function Workout() {
       {swapping && exerciseById(swapping.exercise_id) && (
         <SubstituteSheet
           ex={exerciseById(swapping.exercise_id)!}
-          prev={hist.prev}
+          prev={hist?.prev}
           onPick={(e) => { swapExercise(s.id, swapping.id, e.id); setSwapping(null) }}
           onSearch={() => { setPicking({ replace: swapping.id }); setSwapping(null) }}
           onClose={() => setSwapping(null)}
@@ -142,11 +161,12 @@ function useNow() {
   return now
 }
 
-function ExerciseBlock({ sessionId, se, ex, prev, best, onSwap, onError, onRecord }: {
+function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onError, onRecord }: {
   sessionId: string
   se: DraftExercise
   ex: Exercise
   prev: WorkoutSet[]
+  lastRating: Rating | null
   best: History['bests'][string] | undefined
   onSwap: () => void
   onError: (msg: string) => void
@@ -158,6 +178,18 @@ function ExerciseBlock({ sessionId, se, ex, prev, best, onSwap, onError, onRecor
   }
   const canFill = prev.length > 0 && se.sets.some((x) => !x.done)
   const target = se.target
+  const rec = recommend(ex, prev, lastRating)
+  const recText = rec && rec.note !== 'Mint legutóbb' && rec.sets.find((x) => !x.is_warmup)
+
+  function rate(r: Rating) {
+    const next = se.rating === r ? null : r
+    rateExercise(sessionId, se.id, next)
+    if (!next) return
+    // azonnal újraszámoljuk a hátralévő sorozatokat: a mai kész sorozatokból, ha vannak
+    const doneToday = se.sets.filter((x) => x.done)
+    const fresh = recommend(ex, doneToday.some((x) => !x.is_warmup) ? doneToday : prev, next, se.sets.length)
+    if (fresh) applyValues(sessionId, se.id, fresh.sets)
+  }
   return (
     <section className="card space-y-2 p-3">
       <div className="flex items-start justify-between gap-2">
@@ -166,6 +198,9 @@ function ExerciseBlock({ sessionId, se, ex, prev, best, onSwap, onError, onRecor
           {ex.name_en && <p className="text-xs italic text-zinc-500">{ex.name_en}</p>}
           {prev.length > 0 && (
             <p className="text-xs text-zinc-500">Legutóbb: {prev.map((p) => describeSet(ex, p)).join(', ')}</p>
+          )}
+          {recText && (
+            <p className="text-xs text-emerald-400/90">Ajánlott: {describeSet(ex, { ...recText, done: true } as WorkoutSet)} · {rec.note}</p>
           )}
           {!prev.length && target && (target.reps || target.kg) && (
             <p className="text-xs text-zinc-500">Cél: {[target.kg && `${target.kg} kg`, target.reps && `${target.reps} ism.`].filter(Boolean).join(' × ')}</p>
@@ -204,6 +239,16 @@ function ExerciseBlock({ sessionId, se, ex, prev, best, onSwap, onError, onRecor
         ))}
       </div>
       <button className="btn-ghost w-full text-emerald-400" onClick={() => addSet(sessionId, se.id)}>+ Sorozat</button>
+      {ex.tracking_type !== 'distance_time' && (
+        <div className="flex items-center gap-2 border-t border-line pt-2">
+          <span className="text-xs text-zinc-500">Milyen most?</span>
+          {(['easy', 'ok', 'hard'] as Rating[]).map((r) => (
+            <button key={r} className={`${se.rating === r ? 'chip-on' : 'chip'} flex-1 px-1 text-xs`} onClick={() => rate(r)} aria-pressed={se.rating === r}>
+              {RATING_LABEL[r]}
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   )
 }

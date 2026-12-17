@@ -2,7 +2,7 @@
 import { fetchFinishedSessions } from './api'
 import { withCache } from './cache'
 import { e1rm } from './format'
-import type { Exercise, SessionFull, WorkoutSet } from './types'
+import type { Exercise, Rating, SessionFull, WorkoutSet } from './types'
 
 export interface Best {
   e1rm?: number
@@ -19,6 +19,8 @@ export interface History {
   prev: Record<string, WorkoutSet[]>
   /** gyakorlat → eddigi legjobbak */
   bests: Record<string, Best>
+  /** gyakorlat → a legutóbbi alkalom nehézség-értékelése */
+  rating?: Record<string, Rating | null>
 }
 
 const work = (sets: WorkoutSet[]) => sets.filter((x) => x.done && !x.is_warmup)
@@ -26,18 +28,22 @@ const work = (sets: WorkoutSet[]) => sets.filter((x) => x.done && !x.is_warmup)
 export function buildHistory(sessions: SessionFull[], excludeId?: string): History {
   const prev: History['prev'] = {}
   const bests: History['bests'] = {}
+  const rating: Record<string, Rating | null> = {}
   const sorted = [...sessions].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))
   for (const s of sorted) {
     if (s.id === excludeId) continue
     for (const se of s.session_exercises) {
       const w = work(se.sets)
       if (!w.length) continue
-      if (!prev[se.exercise_id]) prev[se.exercise_id] = se.sets.filter((x) => x.done)
+      if (!prev[se.exercise_id]) {
+        prev[se.exercise_id] = se.sets.filter((x) => x.done)
+        rating[se.exercise_id] = se.rating ?? null
+      }
       const b = (bests[se.exercise_id] ??= {})
       for (const x of w) bump(b, x)
     }
   }
-  return { prev, bests }
+  return { prev, bests, rating }
 }
 
 function bump(b: Best, x: WorkoutSet) {
