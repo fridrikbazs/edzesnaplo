@@ -11,9 +11,9 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
       manifest: {
-        name: 'Edzésnapló',
-        short_name: 'Edzésnapló',
-        description: 'Közös edzéskövető a csapatnak',
+        name: 'SportSörKör',
+        short_name: 'SportSörKör',
+        description: 'SportSörKör – közös edzéskövető a csapatnak',
         lang: 'hu',
         theme_color: '#000000',
         background_color: '#000000',

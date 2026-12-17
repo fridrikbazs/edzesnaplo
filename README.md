@@ -1,4 +1,4 @@
-# Edzésnapló
+# SportSörKör (edzésnapló)
 
 Közös edzéskövető webapp egy kis baráti társaságnak: konditermi edzések (súly × ismétlés), futás, sablonok, előzmények és egymás eredményei. Telefonon a kezdőképernyőre tehető (PWA).
 

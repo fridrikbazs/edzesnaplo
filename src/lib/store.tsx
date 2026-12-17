@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { readCache, withCache } from './cache'
-import { db, getGroupCode, must, setGroupCode } from './supabase'
+import { checkGroupCode, db, getGroupCode, must, setGroupCode } from './supabase'
 import type { Exercise, Member } from './types'
 
 const MEMBER_KEY = 'edzesnaplo.memberId'
@@ -40,6 +40,18 @@ export function AppProvider({ children, onLogout }: { children: ReactNode; onLog
   const reloadMembers = useCallback(async () => {
     setMembers(await withCache('members', async () => must<Member[]>(await db().from('members').select('*').order('name'))))
   }, [])
+
+  // ha közben megváltozott a csoportkód, a régi kóddal bent maradt telefont kiléptetjük
+  useEffect(() => {
+    const code = getGroupCode()
+    if (!code) return
+    checkGroupCode(code).then((ok) => {
+      if (ok) return
+      localStorage.removeItem(MEMBER_KEY)
+      setGroupCode(null)
+      onLogout()
+    }).catch(() => { /* nincs net: maradunk */ })
+  }, [onLogout])
 
   useEffect(() => {
     ;(async () => {
