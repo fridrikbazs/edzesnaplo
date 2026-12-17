@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { matches } from '../components/ExercisePicker'
-import Header from '../components/Header'
+import { Plus } from 'lucide-react'
 import { TRACKING_LABEL } from '../lib/format'
 import { useApp } from '../lib/store'
 import { db, must } from '../lib/supabase'
@@ -23,9 +23,9 @@ export default function Exercises() {
 
   return (
     <>
-      <Header title="Gyakorlatok" right={<button className="btn px-3 py-2" onClick={() => setAdding(true)}>+ Új</button>} />
-      <div className="p-3">
-        <input className="w-full" placeholder="Keresés (magyarul vagy angolul)…" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="flex gap-2 p-3">
+        <input className="min-w-0 flex-1" placeholder="Keresés (magyarul vagy angolul)…" value={q} onChange={(e) => setQ(e.target.value)} />
+        <button className="btn-secondary px-3" onClick={() => setAdding(true)} aria-label="Új gyakorlat"><Plus size={18} /> Új</button>
       </div>
       {adding && <NewExercise onDone={() => setAdding(false)} />}
       <div className="space-y-4 px-3">

@@ -1,12 +1,14 @@
-import { Play } from 'lucide-react'
+import { Heart, Play, Send, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Header from '../components/Header'
 import { sessionStats } from '../components/SessionCard'
-import { deleteSession, fetchSessionFull } from '../lib/api'
+import { addComment, deleteComment, fetchComments, fetchSessionFull } from '../lib/api'
 import { describeSet, e1rm, fmtDateTime, fmtDuration, fmtKg, fmtKm, pace } from '../lib/format'
+import { useSocial } from '../lib/social'
 import { useApp } from '../lib/store'
-import type { SessionFull } from '../lib/types'
+import type { SessionComment, SessionFull } from '../lib/types'
+import { discardLocal, getDraft } from '../lib/workout'
 
 export default function SessionDetail() {
   const { id } = useParams()
@@ -16,7 +18,10 @@ export default function SessionDetail() {
   const [err, setErr] = useState<string | null>(null)
 
   useEffect(() => {
-    fetchSessionFull(id!).then(setS).catch((e) => setErr(e.message))
+    // a még fel nem töltött (offline befejezett) edzés a telefonról jön
+    const local = getDraft(id!)
+    if (local) setS(local)
+    else fetchSessionFull(id!).then(setS).catch((e) => setErr(e.message))
   }, [id])
 
   if (err) return <p className="p-6 text-red-400">{err}</p>
@@ -27,12 +32,10 @@ export default function SessionDetail() {
   const st = sessionStats(s, exerciseById)
   const mine = s.member_id === me!.id
 
-  async function remove() {
+  function remove() {
     if (!confirm('Biztosan törlöd ezt az edzést? Nem visszavonható.')) return
-    try {
-      await deleteSession(s!.id)
-      nav('/', { replace: true })
-    } catch (e) { setErr((e as Error).message) }
+    discardLocal(s!.id)
+    nav('/', { replace: true })
   }
 
   return (
@@ -76,6 +79,8 @@ export default function SessionDetail() {
           )
         })}
 
+        {s.finished_at && <SocialSection sessionId={s.id} mine={mine} />}
+
         {mine && <button className="btn-danger w-full" onClick={remove}>Edzés törlése</button>}
       </div>
     </>
@@ -98,4 +103,81 @@ function avgPace(s: SessionFull, exerciseById: ReturnType<typeof useApp>['exerci
   const d = sets.reduce((a, x) => a + Number(x.distance_m), 0)
   const t = sets.reduce((a, x) => a + Number(x.duration_s), 0)
   return pace(d || null, t || null)
+}
+
+function SocialSection({ sessionId, mine }: { sessionId: string; mine: boolean }) {
+  const { me, memberById } = useApp()
+  const { get, toggle } = useSocial([sessionId], me!.id)
+  const [comments, setComments] = useState<SessionComment[] | null>(null)
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  useEffect(() => {
+    fetchComments(sessionId).then(setComments).catch(() => setComments(null))
+  }, [sessionId])
+
+  const social = get(sessionId)
+  if (!social && comments === null) return null
+  const liked = social?.likes.includes(me!.id) ?? false
+
+  async function send(e: React.FormEvent) {
+    e.preventDefault()
+    const body = text.trim()
+    if (!body) return
+    setBusy(true)
+    try {
+      const c = await addComment(sessionId, me!.id, body)
+      setComments((cur) => [...(cur ?? []), c])
+      setText('')
+      setErr(null)
+    } catch (e) {
+      setErr(`Nem sikerült elküldeni: ${(e as Error).message}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function remove(id: string) {
+    if (!confirm('Törlöd a kommentet?')) return
+    try {
+      await deleteComment(id)
+      setComments((cur) => cur?.filter((c) => c.id !== id) ?? null)
+    } catch (e) { setErr((e as Error).message) }
+  }
+
+  return (
+    <section id="comments" className="card space-y-3">
+      <div className="flex items-center gap-3">
+        <button
+          className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${liked ? 'border-accent/60 bg-accent/10 text-accent' : 'border-line-2 text-zinc-300'} disabled:opacity-50`}
+          disabled={mine}
+          onClick={() => toggle(sessionId, !liked)}
+          aria-pressed={liked}
+        >
+          <Heart size={18} fill={liked ? 'currentColor' : 'none'} strokeWidth={1.75} /> {mine ? 'Lájkok' : liked ? 'Lájkoltad' : 'Lájk'}
+        </button>
+        <span className="text-sm text-zinc-400">
+          {social?.likes.length ? social.likes.map((id) => memberById(id)?.name).join(', ') : 'Még senki nem lájkolta.'}
+        </span>
+      </div>
+      <ul className="space-y-2">
+        {comments?.map((c) => (
+          <li key={c.id} className="flex items-start gap-2 text-sm">
+            <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ background: memberById(c.member_id)?.color }} />
+            <div className="min-w-0 flex-1">
+              <b className="font-semibold">{memberById(c.member_id)?.name}</b> <span className="text-xs text-zinc-600">{fmtDateTime(c.created_at)}</span>
+              <p className="whitespace-pre-wrap break-words text-zinc-300">{c.body}</p>
+            </div>
+            {c.member_id === me!.id && <button className="text-zinc-600" onClick={() => remove(c.id)} aria-label="Komment törlése"><X size={14} /></button>}
+          </li>
+        ))}
+      </ul>
+      <form className="flex gap-2" onSubmit={send}>
+        <input className="min-w-0 flex-1" placeholder="Írj egy kommentet…" maxLength={500} value={text} onChange={(e) => setText(e.target.value)} />
+        <button className="btn px-3" disabled={busy || !text.trim()} aria-label="Küldés"><Send size={18} /></button>
+      </form>
+      {err && <p className="text-sm text-red-400">{err}</p>}
+    </section>
+  )
 }

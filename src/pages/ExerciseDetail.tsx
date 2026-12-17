@@ -1,7 +1,9 @@
+import { ArrowLeftRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import Header from '../components/Header'
 import { describeSet, e1rm, fmtDate, fmtKg, fmtKm, TRACKING_LABEL, volume } from '../lib/format'
+import { substitutes } from '../lib/patterns'
 import { useApp } from '../lib/store'
 import { db, must } from '../lib/supabase'
 import type { WorkoutSet } from '../lib/types'
@@ -88,8 +90,30 @@ export default function ExerciseDetail() {
             ))}
           </>
         )}
+        <Substitutes ex={ex} />
       </div>
     </>
+  )
+}
+
+function Substitutes({ ex }: { ex: NonNullable<ReturnType<ReturnType<typeof useApp>['exerciseById']>> }) {
+  const { exercises } = useApp()
+  const list = substitutes(ex, exercises).slice(0, 8)
+  if (!list.length) return null
+  return (
+    <section className="space-y-2 pt-2">
+      <h2 className="label flex items-center gap-1.5"><ArrowLeftRight size={13} /> Kiváltható ezekkel (ha foglalt a gép)</h2>
+      <ul className="card divide-y divide-line p-0">
+        {list.map(({ exercise: e, reason }) => (
+          <li key={e.id}>
+            <Link to={`/exercises/${e.id}`} className="flex items-center justify-between gap-3 px-4 py-3 active:bg-white/5">
+              <span className="min-w-0"><span className="block truncate">{e.name}</span><span className="block text-xs text-zinc-500">{reason}</span></span>
+              <span className="shrink-0 text-xs text-zinc-500">{e.equipment}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 

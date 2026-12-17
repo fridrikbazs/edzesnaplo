@@ -1,8 +1,9 @@
-import { ChevronDown, ChevronUp, X } from 'lucide-react'
+import { ArrowLeftRight, ChevronDown, ChevronUp, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import ExercisePicker from '../components/ExercisePicker'
 import Header from '../components/Header'
+import SubstituteSheet from '../components/SubstituteSheet'
 import { parseNum } from '../lib/format'
 import { useApp } from '../lib/store'
 import { db, must } from '../lib/supabase'
@@ -15,7 +16,8 @@ export default function TemplateEdit() {
   const [t, setT] = useState<Template | null>(null)
   const [items, setItems] = useState<TemplateExercise[]>([])
   const [name, setName] = useState('')
-  const [picking, setPicking] = useState(false)
+  const [picking, setPicking] = useState<null | { replace?: TemplateExercise }>(null)
+  const [swapping, setSwapping] = useState<TemplateExercise | null>(null)
   const [err, setErr] = useState<string | null>(null)
 
   useEffect(() => {
@@ -43,7 +45,9 @@ export default function TemplateEdit() {
   })
 
   const add = (ex: Exercise) => run(async () => {
-    setPicking(false)
+    const replace = picking?.replace
+    setPicking(null)
+    if (replace) return patch(replace, { exercise_id: ex.id })
     const row = must(await db().from('template_exercises').insert({
       template_id: t!.id, exercise_id: ex.id, position: items.length, target_sets: 3,
       target_reps: ex.tracking_type === 'weight_reps' || ex.tracking_type === 'reps' ? 10 : null,
@@ -106,6 +110,7 @@ export default function TemplateEdit() {
                 <span className="flex-1 font-semibold">{i + 1}. {ex?.name}</span>
                 {own && (
                   <>
+                    <button className="icon-btn" onClick={() => setSwapping(te)} aria-label="Csere" title="Csere másik gyakorlatra"><ArrowLeftRight size={17} /></button>
                     <button className="icon-btn" onClick={() => move(i, -1)} aria-label="Fel"><ChevronUp size={18} /></button>
                     <button className="icon-btn" onClick={() => move(i, 1)} aria-label="Le"><ChevronDown size={18} /></button>
                     <button className="icon-btn" onClick={() => remove(te)} aria-label="Törlés"><X size={18} /></button>
@@ -123,14 +128,22 @@ export default function TemplateEdit() {
 
         {own ? (
           <>
-            <button className="btn-secondary w-full" onClick={() => setPicking(true)}>+ Gyakorlat hozzáadása</button>
+            <button className="btn-secondary w-full" onClick={() => setPicking({})}>+ Gyakorlat hozzáadása</button>
             <button className="btn-danger w-full" onClick={removeTemplate}>Sablon törlése</button>
           </>
         ) : (
           <button className="btn-secondary w-full" onClick={copy}>Másolat a saját sablonjaim közé</button>
         )}
       </div>
-      {picking && <ExercisePicker onPick={add} onClose={() => setPicking(false)} />}
+      {swapping && exerciseById(swapping.exercise_id) && (
+        <SubstituteSheet
+          ex={exerciseById(swapping.exercise_id)!}
+          onPick={(e) => { void patch(swapping, { exercise_id: e.id }); setSwapping(null) }}
+          onSearch={() => { setPicking({ replace: swapping }); setSwapping(null) }}
+          onClose={() => setSwapping(null)}
+        />
+      )}
+      {picking && <ExercisePicker onPick={add} onClose={() => setPicking(null)} />}
     </>
   )
 }

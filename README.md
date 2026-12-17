@@ -16,7 +16,7 @@ Közös edzéskövető webapp egy kis baráti társaságnak: konditermi edzések
    - Előtte írd át benne a csoportkódot (`IRD-AT-EZT-A-KODOT`) egy hosszabb, nehezen kitalálható kódra.
    - És a 4 tag nevét (`Tag 1` … `Tag 4`).
 3. Run.
-4. Ugyanígy futtasd le sorban a frissítéseket is: [`supabase/002_profile.sql`](supabase/002_profile.sql) (profil adatok), [`supabase/003_exercises.sql`](supabase/003_exercises.sql) (angol nevek, ~160 gyakorlat).
+4. Ugyanígy futtasd le sorban a frissítéseket is: [`supabase/002_profile.sql`](supabase/002_profile.sql) (profil adatok), [`supabase/003_exercises.sql`](supabase/003_exercises.sql) (angol nevek, ~160 gyakorlat), [`supabase/004_social_plans.sql`](supabase/004_social_plans.sql) (lájk, komment, heti terv).
 5. **Project Settings → API**: innen kell a *Project URL* és az *anon public* kulcs.
 
 Később a csoportkód cseréje (SQL Editorban):

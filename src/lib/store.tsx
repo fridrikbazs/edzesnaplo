@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { readCache, withCache } from './cache'
 import { db, getGroupCode, must, setGroupCode } from './supabase'
 import type { Exercise, Member } from './types'
 
@@ -25,18 +26,19 @@ export function useApp(): AppState {
 }
 
 export function AppProvider({ children, onLogout }: { children: ReactNode; onLogout: () => void }) {
-  const [members, setMembers] = useState<Member[]>([])
-  const [exercises, setExercises] = useState<Exercise[]>([])
+  // a legutóbbi példányból azonnal indulunk (térerő nélkül is), a háttérben frissítünk
+  const [members, setMembers] = useState<Member[]>(() => readCache<Member[]>('members') ?? [])
+  const [exercises, setExercises] = useState<Exercise[]>(() => readCache<Exercise[]>('exercises') ?? [])
   const [meId, setMeId] = useState<string | null>(() => localStorage.getItem(MEMBER_KEY))
   const [error, setError] = useState<string | null>(null)
-  const [loaded, setLoaded] = useState(false)
+  const [loaded, setLoaded] = useState(() => Boolean(readCache('members') && readCache('exercises')))
 
   const reloadExercises = useCallback(async () => {
-    setExercises(must(await db().from('exercises').select('*').order('name')))
+    setExercises(await withCache('exercises', async () => must<Exercise[]>(await db().from('exercises').select('*').order('name'))))
   }, [])
 
   const reloadMembers = useCallback(async () => {
-    setMembers(must(await db().from('members').select('*').order('name')))
+    setMembers(await withCache('members', async () => must<Member[]>(await db().from('members').select('*').order('name'))))
   }, [])
 
   useEffect(() => {
@@ -46,7 +48,7 @@ export function AppProvider({ children, onLogout }: { children: ReactNode; onLog
         await reloadExercises()
         setLoaded(true)
       } catch (e) {
-        setError((e as Error).message)
+        if (!readCache('members')) setError((e as Error).message)
       }
     })()
   }, [reloadExercises, reloadMembers])

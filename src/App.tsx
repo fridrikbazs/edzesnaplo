@@ -1,15 +1,17 @@
-import { CalendarDays, ChartNoAxesCombined, ClipboardList, Dumbbell, House } from 'lucide-react'
-import { lazy, Suspense, useCallback, useState } from 'react'
-import { HashRouter, NavLink, Route, Routes } from 'react-router-dom'
+import { CalendarDays, ChartNoAxesCombined, ClipboardList, Dumbbell, House, Play, Plus } from 'lucide-react'
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { HashRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import StartSheet from './components/StartSheet'
+import { findActive } from './lib/start'
 import { AppProvider, useApp } from './lib/store'
 import { checkGroupCode, getGroupCode, isConfigured, setGroupCode } from './lib/supabase'
 import Feed from './pages/Feed'
 import Workout from './pages/Workout'
 import SessionDetail from './pages/SessionDetail'
 import History from './pages/History'
-import Templates from './pages/Templates'
+import Plans from './pages/Plans'
+import PlanWizard from './pages/PlanWizard'
 import TemplateEdit from './pages/TemplateEdit'
-import Exercises from './pages/Exercises'
 import ExerciseDetail from './pages/ExerciseDetail'
 const Stats = lazy(() => import('./pages/Stats'))
 import Profile from './pages/Profile'
@@ -96,9 +98,11 @@ function Gate() {
           <Route path="/workout/:id" element={<Workout />} />
           <Route path="/session/:id" element={<SessionDetail />} />
           <Route path="/history" element={<History />} />
-          <Route path="/templates" element={<Templates />} />
+          <Route path="/plan" element={<Plans />} />
+          <Route path="/plan/new" element={<PlanWizard />} />
+          <Route path="/templates" element={<Navigate to="/plan?tab=templates" replace />} />
           <Route path="/templates/:id" element={<TemplateEdit />} />
-          <Route path="/exercises" element={<Exercises />} />
+          <Route path="/exercises" element={<Navigate to="/plan?tab=exercises" replace />} />
           <Route path="/exercises/:id" element={<ExerciseDetail />} />
           <Route path="/stats" element={<Suspense fallback={<p className="p-6 text-zinc-500">Betöltés…</p>}><Stats /></Suspense>} />
           <Route path="/profile" element={<Profile />} />
@@ -110,23 +114,54 @@ function Gate() {
 }
 
 function BottomNav() {
+  const { me } = useApp()
+  const loc = useLocation()
+  const nav = useNavigate()
+  const [sheet, setSheet] = useState(false)
+  const [active, setActive] = useState<{ id: string; name: string } | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    findActive(me!.id).then((a) => alive && setActive(a))
+    return () => { alive = false }
+  }, [me, loc.pathname])
+
+  // edzés közben nincs alsó menü, ott a teljes képernyő a naplózásé
+  if (loc.pathname.startsWith('/workout/')) return null
+
   const items = [
     { to: '/', label: 'Főoldal', icon: House },
     { to: '/history', label: 'Előzmények', icon: CalendarDays },
+    null,
     { to: '/stats', label: 'Statisztika', icon: ChartNoAxesCombined },
-    { to: '/templates', label: 'Sablonok', icon: ClipboardList },
-    { to: '/exercises', label: 'Gyakorlatok', icon: Dumbbell },
+    { to: '/plan', label: 'Tervek', icon: ClipboardList },
   ]
   return (
-    <nav className="fixed inset-x-0 bottom-0 border-t border-line bg-black/80 backdrop-blur" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
-      <div className="mx-auto grid max-w-xl grid-cols-5">
-        {items.map((i) => (
-          <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => `flex flex-col items-center py-2 text-[11px] ${isActive ? 'text-emerald-400' : 'text-zinc-400'}`}>
-            <i.icon size={22} strokeWidth={1.75} className="mb-0.5" />
-            {i.label}
-          </NavLink>
-        ))}
-      </div>
-    </nav>
+    <>
+      <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-black/85 backdrop-blur" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        <div className="mx-auto grid max-w-xl grid-cols-5 items-end">
+          {items.map((i) =>
+            i ? (
+              <NavLink key={i.to} to={i.to} end={i.to === '/'} className={({ isActive }) => `flex flex-col items-center py-2 text-[11px] ${isActive || (i.to === '/plan' && /^\/(templates|exercises)/.test(loc.pathname)) ? 'text-emerald-400' : 'text-zinc-400'}`}>
+                <i.icon size={22} strokeWidth={1.75} className="mb-0.5" />
+                {i.label}
+              </NavLink>
+            ) : (
+              <div key="start" className="flex justify-center">
+                <button
+                  className="relative -mt-5 mb-1 flex h-14 w-14 flex-col items-center justify-center rounded-full bg-accent text-black shadow-lg shadow-emerald-500/20 ring-4 ring-black transition active:scale-95"
+                  onClick={() => (active ? nav(`/workout/${active.id}`) : setSheet(true))}
+                  aria-label={active ? `Folyamatban lévő edzés: ${active.name}` : 'Edzés indítása'}
+                >
+                  {active ? <Play size={24} strokeWidth={2.25} /> : <Plus size={28} strokeWidth={2.25} />}
+                  {active && <span className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 animate-pulse rounded-full border-2 border-black bg-amber-400" />}
+                </button>
+              </div>
+            ),
+          )}
+        </div>
+      </nav>
+      {sheet && <StartSheet onClose={() => setSheet(false)} />}
+    </>
   )
 }
