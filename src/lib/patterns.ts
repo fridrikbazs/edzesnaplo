@@ -107,6 +107,8 @@ export function substitutes(ex: Exercise, all: Exercise[]): { exercise: Exercise
       }
     }
   }
+  // a legjobban hasonlító elöl: azonos rögzítési mód (pl. súlyos helyett ne saját testsúlyos legyen az első)
+  out.sort((a, b) => Number(b.exercise.tracking_type === ex.tracking_type) - Number(a.exercise.tracking_type === ex.tracking_type))
   // saját (egyedi) gyakorlatoknál vagy ha kevés a találat: azonos izomcsoport
   if (out.length < 4) {
     for (const e of all)
