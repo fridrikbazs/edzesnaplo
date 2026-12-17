@@ -16,7 +16,7 @@ Közös edzéskövető webapp egy kis baráti társaságnak: konditermi edzések
    - Előtte írd át benne a csoportkódot (`IRD-AT-EZT-A-KODOT`) egy hosszabb, nehezen kitalálható kódra.
    - És a 4 tag nevét (`Tag 1` … `Tag 4`).
 3. Run.
-4. Ugyanígy futtasd le sorban a frissítéseket is: [`supabase/002_profile.sql`](supabase/002_profile.sql) (profil adatok), [`supabase/003_exercises.sql`](supabase/003_exercises.sql) (angol nevek, ~160 gyakorlat), [`supabase/004_social_plans.sql`](supabase/004_social_plans.sql) (lájk, komment, heti terv), [`supabase/005_rating.sql`](supabase/005_rating.sql) (nehézség-értékelés).
+4. Ugyanígy futtasd le sorban a frissítéseket is: [`supabase/002_profile.sql`](supabase/002_profile.sql) (profil adatok), [`supabase/003_exercises.sql`](supabase/003_exercises.sql) (angol nevek, ~160 gyakorlat), [`supabase/004_social_plans.sql`](supabase/004_social_plans.sql) (lájk, komment, heti terv), [`supabase/005_rating.sql`](supabase/005_rating.sql) (nehézség-értékelés), [`supabase/006_invites_push.sql`](supabase/006_invites_push.sql) (edzésmeghívások, értesítések).
 5. **Project Settings → API**: innen kell a *Project URL* és az *anon public* kulcs.
 
 Később a csoportkód cseréje (SQL Editorban):
@@ -69,3 +69,11 @@ supabase/
 Adatmodell: edzés (`sessions`) → gyakorlatok (`session_exercises`) → sorozatok (`sets`). A futás is egy gyakorlat (`tracking_type = distance_time`), így minden statisztika ugyanabból a szerkezetből számolható. A sablonok (`templates`) külön vannak, a módosításuk nem érinti a régi edzéseket.
 
 A biztonság: minden kérés az `x-group-code` fejlécben küldi a csoportkódot, és az adatbázis sor szintű szabályai (RLS) csak egyező kóddal engednek olvasni és írni.
+
+## Push értesítések (edzésmeghívás)
+
+1. Generálj egy VAPID kulcspárt: `npx web-push generate-vapid-keys`.
+2. Vercel → a projekt → Settings → Environment Variables: `VITE_VAPID_PUBLIC_KEY` = a public key, `VAPID_PRIVATE_KEY` = a private key (ez titkos, csak a Vercelen legyen). Opcionális: `VAPID_SUBJECT` (pl. `mailto:...`).
+3. Redeploy. Az appban: Profil → Értesítések ezen az eszközön → bekapcsolás. iPhone-on csak a kezdőképernyőre tett appból működik (iOS 16.4+).
+
+A küldést az [`api/push.js`](api/push.js) Vercel függvény végzi; a csoportkódot ellenőrzi, a lejárt feliratkozásokat törli. Kulcsok nélkül a meghívások működnek, csak értesítés nem megy ki.

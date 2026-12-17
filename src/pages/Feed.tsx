@@ -1,7 +1,8 @@
-import { CalendarCheck, CircleCheck, CircleUserRound, Heart, MessageCircle, Play } from 'lucide-react'
+import { CalendarCheck, CircleCheck, CircleUserRound, Heart, MessageCircle, Play, UserPlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Header from '../components/Header'
+import { InviteSheet, InvitesCard } from '../components/Invites'
 import SessionCard, { sessionStats } from '../components/SessionCard'
 import { fetchActivity, fetchFinishedSessions, fetchPlan, fetchTemplates, type Activity, type PlanFull, type TemplateFull } from '../lib/api'
 import { withCache } from '../lib/cache'
@@ -28,6 +29,8 @@ export default function Feed() {
   const [sessions, setSessions] = useState<SessionFull[] | null>(null)
   const [active, setActive] = useState<{ id: string; name: string } | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [invite, setInvite] = useState<InviteDraft | null>(null)
+  const [invKey, setInvKey] = useState(0)
 
   useEffect(() => {
     withCache('feed', () => fetchFinishedSessions({ limit: 40 }))
@@ -65,7 +68,10 @@ export default function Feed() {
           <Link to={`/workout/${active.id}`} className="btn w-full"><Play size={18} strokeWidth={2} /> Folyamatban: {active.name}</Link>
         )}
 
-        {!active && <TodayCard sessions={sessions ?? []} />}
+        {!active && <TodayCard sessions={sessions ?? []} onInvite={setInvite} />}
+
+        <InvitesCard refreshKey={invKey} onInvite={() => setInvite({})} />
+        {invite && <InviteSheet {...invite} onClose={() => setInvite(null)} onSent={() => setInvKey((k) => k + 1)} />}
 
         <ActivityCard />
 
@@ -98,8 +104,10 @@ export default function Feed() {
   )
 }
 
+type InviteDraft = { title?: string; templateId?: string | null; date?: Date }
+
 /** A heti terv mai (vagy következő) edzése. */
-function TodayCard({ sessions }: { sessions: SessionFull[] }) {
+function TodayCard({ sessions, onInvite }: { sessions: SessionFull[]; onInvite: (d: InviteDraft) => void }) {
   const { me } = useApp()
   const start = useStartWorkout()
   const [plan, setPlan] = useState<PlanFull | null | undefined>(undefined)
@@ -129,6 +137,8 @@ function TodayCard({ sessions }: { sessions: SessionFull[] }) {
   if (!next || !tpl) return null
   const done = doneThisWeek.has(tpl.id)
   const isToday = next.weekday === today
+  const nextDate = new Date()
+  nextDate.setDate(nextDate.getDate() + ((next.weekday! - today + 7) % 7))
 
   return (
     <section className="card space-y-3">
@@ -143,6 +153,11 @@ function TodayCard({ sessions }: { sessions: SessionFull[] }) {
       {done && isToday
         ? <div className="flex items-center gap-2 text-accent"><CircleCheck size={18} /> Ma már megvolt. Szép munka!</div>
         : <button className="btn w-full" onClick={() => start({ template: tpl })}><Play size={18} strokeWidth={2} /> {isToday ? 'Indítás' : 'Indítás most'}</button>}
+      {!(done && isToday) && (
+        <button className="btn-secondary w-full py-2.5 text-sm" onClick={() => onInvite({ title: tpl.name, templateId: tpl.id, date: nextDate })}>
+          <UserPlus size={17} /> {isToday ? 'Ki jön ma? Meghívás' : 'Edzőtárs meghívása'}
+        </button>
+      )}
     </section>
   )
 }

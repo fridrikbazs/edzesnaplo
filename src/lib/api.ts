@@ -1,6 +1,6 @@
 import { withCache } from './cache'
 import { db, must } from './supabase'
-import type { Plan, PlanDay, SessionComment, SessionFull, SessionLike, Template, TemplateExercise } from './types'
+import type { Invite, Plan, PlanDay, SessionComment, SessionFull, SessionLike, Template, TemplateExercise } from './types'
 
 const FULL = '*, session_exercises(*, sets(*))'
 
@@ -106,4 +106,29 @@ export async function fetchPlan(memberId: string): Promise<PlanFull | null> {
   } catch {
     return null
   }
+}
+
+// ---------------------------------------------------------------
+// Meghívások közös edzésre
+// ---------------------------------------------------------------
+
+/** A tag által küldött és neki szóló meghívások (tegnaptól előre). null, ha a 006-os SQL még nincs lefuttatva. */
+export async function fetchInvites(memberId: string): Promise<Invite[] | null> {
+  const since = new Date(Date.now() - 12 * 3600e3).toISOString()
+  const r = await db().from('invites').select('*').or(`from_member.eq.${memberId},to_member.eq.${memberId}`)
+    .order('starts_at').limit(200)
+  if (r.error) return null
+  return (r.data as Invite[]).filter((i) => (i.proposed_at && i.proposed_at >= since) || i.starts_at >= since)
+}
+
+export async function createInvites(rows: Pick<Invite, 'from_member' | 'to_member' | 'template_id' | 'title' | 'starts_at' | 'note'>[]) {
+  must(await db().from('invites').insert(rows))
+}
+
+export async function updateInvite(id: string, patch: Partial<Invite>) {
+  must(await db().from('invites').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id))
+}
+
+export async function deleteInvite(id: string) {
+  must(await db().from('invites').delete().eq('id', id))
 }
