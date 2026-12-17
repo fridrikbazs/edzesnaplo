@@ -1,0 +1,54 @@
+export type TrackingType = 'weight_reps' | 'reps' | 'distance_time' | 'time'
+
+export interface Member { id: string; name: string; color: string }
+
+export interface Exercise {
+  id: string
+  name: string
+  category: 'strength' | 'cardio'
+  equipment: string
+  muscle: string
+  tracking_type: TrackingType
+  created_by: string | null
+}
+
+export interface Template { id: string; member_id: string; name: string; notes: string | null; created_at: string }
+
+export interface TemplateExercise {
+  id: string
+  template_id: string
+  exercise_id: string
+  position: number
+  target_sets: number
+  target_reps: number | null
+  target_weight_kg: number | null
+}
+
+export interface Session {
+  id: string
+  member_id: string
+  template_id: string | null
+  name: string
+  started_at: string
+  finished_at: string | null
+  notes: string | null
+}
+
+export interface SessionExercise { id: string; session_id: string; exercise_id: string; position: number; notes: string | null }
+
+export interface WorkoutSet {
+  id: string
+  session_exercise_id: string
+  set_number: number
+  reps: number | null
+  weight_kg: number | null
+  distance_m: number | null
+  duration_s: number | null
+  is_warmup: boolean
+  done: boolean
+}
+
+/** Egy edzés a gyakorlataival és sorozataival együtt. */
+export interface SessionFull extends Session {
+  session_exercises: (SessionExercise & { sets: WorkoutSet[] })[]
+}

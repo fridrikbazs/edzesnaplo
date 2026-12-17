@@ -1,0 +1,70 @@
+# Edzésnapló
+
+Közös edzéskövető webapp egy kis baráti társaságnak: konditermi edzések (súly × ismétlés), futás, sablonok, előzmények és egymás eredményei. Telefonon a kezdőképernyőre tehető (PWA).
+
+- **Frontend:** React + TypeScript + Vite + Tailwind CSS
+- **Adatbázis:** Supabase (ingyenes csomag), PostgreSQL
+- **Tárhely:** Vercel (ingyenes Hobby csomag)
+- **Belépés:** közös csoportkód + név kiválasztása, e-mail nélkül
+
+## Beállítás
+
+### 1. Supabase
+
+1. [supabase.com](https://supabase.com) → New project (Free plan, régió: Central EU).
+2. **SQL Editor** → New query → másold be a [`supabase/schema.sql`](supabase/schema.sql) tartalmát.
+   - Előtte írd át benne a csoportkódot (`IRD-AT-EZT-A-KODOT`) egy hosszabb, nehezen kitalálható kódra.
+   - És a 4 tag nevét (`Tag 1` … `Tag 4`).
+3. Run. Ennyi, az adatbázis kész.
+4. **Project Settings → API**: innen kell a *Project URL* és az *anon public* kulcs.
+
+Később a csoportkód cseréje (SQL Editorban):
+
+```sql
+update private.app_settings set group_code = 'uj-kod' where id = 1;
+```
+
+Új tag felvétele:
+
+```sql
+insert into public.members (name, color) values ('Név', '#a855f7');
+```
+
+### 2. Vercel
+
+1. [vercel.com](https://vercel.com) → Sign up with GitHub (Hobby, ingyenes).
+2. Add New → Project → válaszd az `edzesnaplo` repót → Import.
+3. Environment Variables:
+   - `VITE_SUPABASE_URL` = a Project URL
+   - `VITE_SUPABASE_ANON_KEY` = az anon public kulcs
+4. Deploy. A kapott címet (pl. `edzesnaplo.vercel.app`) oszd meg a többiekkel.
+
+### 3. Telefonra
+
+Nyisd meg a címet → böngésző menü → **Hozzáadás a kezdőképernyőhöz** (Android: Chrome/Samsung Internet, iPhone: Safari → Megosztás).
+
+## Fejlesztés
+
+```bash
+npm install
+cp .env.example .env.local   # töltsd ki
+npm run dev
+```
+
+## Felépítés
+
+```
+src/
+  pages/        képernyők (Főoldal, Edzés, Előzmények, Sablonok, Gyakorlatok)
+  components/   közös elemek
+  lib/
+    api.ts      adatbázis műveletek
+    format.ts   számítások: volumen, becsült 1RM (Epley), tempó
+    store.tsx   tagok, gyakorlatok, bejelentkezett tag
+supabase/
+  schema.sql    táblák, jogosultság, alap gyakorlatok
+```
+
+Adatmodell: edzés (`sessions`) → gyakorlatok (`session_exercises`) → sorozatok (`sets`). A futás is egy gyakorlat (`tracking_type = distance_time`), így minden statisztika ugyanabból a szerkezetből számolható. A sablonok (`templates`) külön vannak, a módosításuk nem érinti a régi edzéseket.
+
+A biztonság: minden kérés az `x-group-code` fejlécben küldi a csoportkódot, és az adatbázis sor szintű szabályai (RLS) csak egyező kóddal engednek olvasni és írni.

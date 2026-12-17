@@ -1,0 +1,40 @@
+import { useEffect, useState } from 'react'
+import Header from '../components/Header'
+import SessionCard from '../components/SessionCard'
+import { fetchFinishedSessions } from '../lib/api'
+import { useApp } from '../lib/store'
+import type { SessionFull } from '../lib/types'
+
+export default function History() {
+  const { members, me } = useApp()
+  const [who, setWho] = useState<string | null>(me!.id)
+  const [limit, setLimit] = useState(30)
+  const [list, setList] = useState<SessionFull[] | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+
+  useEffect(() => {
+    setList(null)
+    fetchFinishedSessions({ memberId: who ?? undefined, limit }).then(setList).catch((e) => setErr(e.message))
+  }, [who, limit])
+
+  return (
+    <>
+      <Header title="Előzmények" />
+      <div className="flex gap-2 overflow-x-auto p-3">
+        <button className={who === null ? 'chip-on' : 'chip'} onClick={() => setWho(null)}>Mindenki</button>
+        {members.map((m) => (
+          <button key={m.id} className={who === m.id ? 'chip-on' : 'chip'} onClick={() => setWho(m.id)}>{m.name}</button>
+        ))}
+      </div>
+      <div className="space-y-2 px-3">
+        {err && <p className="text-red-400">{err}</p>}
+        {!list && !err && <p className="text-zinc-500">Betöltés…</p>}
+        {list?.length === 0 && <p className="text-zinc-500">Nincs még edzés.</p>}
+        {list?.map((s) => <SessionCard key={s.id} s={s} />)}
+        {list && list.length >= limit && (
+          <button className="btn-secondary w-full" onClick={() => setLimit(limit + 30)}>Továbbiak</button>
+        )}
+      </div>
+    </>
+  )
+}
