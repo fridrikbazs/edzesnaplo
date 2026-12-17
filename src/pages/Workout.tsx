@@ -149,6 +149,7 @@ function ExerciseBlock({ se, ex, prev, onChange, onError }: {
       <div className="flex items-start justify-between gap-2">
         <div>
           <h2 className="font-semibold">{ex.name}</h2>
+          {ex.name_en && <p className="text-xs italic text-zinc-500">{ex.name_en}</p>}
           {prev.length > 0 && (
             <p className="text-xs text-zinc-500">Legutóbb: {prev.map((p) => describeSet(ex, p)).join(', ')}</p>
           )}

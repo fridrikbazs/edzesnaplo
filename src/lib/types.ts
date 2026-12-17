@@ -13,6 +13,7 @@ export interface Member {
 export interface Exercise {
   id: string
   name: string
+  name_en: string | null
   category: 'strength' | 'cardio'
   equipment: string
   muscle: string

@@ -138,7 +138,7 @@ function Charts({ sessions }: { sessions: SessionFull[] }) {
         ) : (
           <>
             <select className="w-full" value={ex?.id} onChange={(e) => setExerciseId(e.target.value)}>
-              {exerciseOptions.map((e) => <option key={e!.id} value={e!.id}>{e!.name}</option>)}
+              {exerciseOptions.map((e) => <option key={e!.id} value={e!.id}>{e!.name}{e!.name_en ? ` (${e!.name_en})` : ''}</option>)}
             </select>
             {metrics.length > 1 && (
               <div className="flex gap-2">

@@ -51,6 +51,7 @@ export default function ExerciseDetail() {
     <>
       <Header back title={ex.name} />
       <div className="space-y-3 p-3">
+        {ex.name_en && <p className="italic text-zinc-300">{ex.name_en}</p>}
         <p className="text-sm text-zinc-400">{ex.muscle} · {ex.equipment} · {TRACKING_LABEL[ex.tracking_type]}</p>
         <div className="flex gap-2 overflow-x-auto">
           {members.map((m) => (
