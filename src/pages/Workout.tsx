@@ -83,7 +83,6 @@ export default function Workout() {
             <button className="icon-btn text-zinc-300" onClick={() => setMenu(!menu)} aria-label="Továbbiak"><EllipsisVertical size={20} /></button>
             {menu && (
               <div className="absolute right-0 top-11 z-20 w-56 rounded-xl border border-line-2 bg-panel-2 p-1 shadow-xl" onClick={() => setMenu(false)}>
-                <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-zinc-200 active:bg-white/5" onClick={() => startRest(null)}><Timer size={16} /> Pihenő indítása</button>
                 <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-red-400 active:bg-red-500/10" onClick={() => discard()}><Trash2 size={16} /> Edzés elvetése</button>
               </div>
             )}
@@ -173,15 +172,19 @@ function ExerciseBlock({ sessionId, se, ex, prev, best, onSwap, onError, onRecor
           )}
         </div>
         <div className="flex shrink-0">
-          <button className="icon-btn" onClick={onSwap} aria-label="Gyakorlat cseréje" title="Csere (pl. foglalt a gép)"><ArrowLeftRight size={17} /></button>
           <button className="icon-btn" onClick={remove} aria-label="Gyakorlat törlése"><X size={18} /></button>
         </div>
       </div>
-      {canFill && (
-        <button className="chip flex items-center gap-1.5 text-xs" onClick={() => fillFromPrevious(sessionId, se.id, prev)}>
-          <HistoryIcon size={13} /> Mint legutóbb
+      <div className="flex flex-wrap gap-2">
+        <button className="chip flex items-center gap-1.5 text-xs" onClick={onSwap} aria-label="Gyakorlat cseréje">
+          <ArrowLeftRight size={13} /> Helyettesítés
         </button>
-      )}
+        {canFill && (
+          <button className="chip flex items-center gap-1.5 text-xs" onClick={() => fillFromPrevious(sessionId, se.id, prev)}>
+            <HistoryIcon size={13} /> Mint legutóbb
+          </button>
+        )}
+      </div>
       <div className="space-y-1.5">
         {se.sets.map((set, i) => (
           <SetRow

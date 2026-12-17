@@ -18,8 +18,8 @@ export default function SubstituteSheet({ ex, prev, onPick, onSearch, onClose }:
     <div className="fixed inset-0 z-30 flex flex-col justify-end bg-black/70" onClick={onClose}>
       <div className="mx-auto max-h-[80dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl border-t border-line-2 bg-panel p-4" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 16px)' }} onClick={(e) => e.stopPropagation()}>
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-zinc-700" />
-        <h2 className="flex items-center gap-2 text-lg font-semibold"><ArrowLeftRight size={18} className="text-accent" /> Csere: {ex.name}</h2>
-        <p className="mb-3 text-sm text-zinc-500">Foglalt a gép? Ezek ugyanazt az izmot dolgoztatják hasonló mozgással.</p>
+        <h2 className="flex items-center gap-2 text-lg font-semibold"><ArrowLeftRight size={18} className="text-accent" /> Helyettesítés: {ex.name}</h2>
+        <p className="mb-3 text-sm text-zinc-500">Foglalt a gép? Válassz egyet, és a helyére kerül, a sorozatokat már ahhoz írod be.</p>
         <ul className="divide-y divide-line">
           {list.map(({ exercise: e, reason }) => {
             const last = prev?.[e.id]

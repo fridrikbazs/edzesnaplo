@@ -130,7 +130,18 @@ export default function RestTimer() {
         </div>
       </div>
     )
-  if (!rest) return null
+  if (!rest)
+    return (
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 mx-auto flex max-w-xl justify-end p-3" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 12px)' }}>
+        <button
+          className="pointer-events-auto flex items-center gap-2 rounded-full border border-line-2 bg-panel-2/95 px-4 py-3 text-sm font-semibold text-zinc-100 shadow-xl shadow-black backdrop-blur active:scale-95"
+          onClick={() => startRest(null)}
+          aria-label="Pihenő indítása"
+        >
+          <Timer size={18} className="text-accent" /> Pihenő {fmtDuration(defaultRest())}
+        </button>
+      </div>
+    )
 
   const pct = Math.max(0, Math.min(1, (rest.endAt - now) / (rest.total * 1000)))
   return (
