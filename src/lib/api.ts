@@ -1,5 +1,6 @@
+import { withCache } from './cache'
 import { db, must } from './supabase'
-import type { Exercise, SessionFull, Template, TemplateExercise, WorkoutSet } from './types'
+import type { Plan, PlanDay, SessionComment, SessionFull, SessionLike, Template, TemplateExercise } from './types'
 
 const FULL = '*, session_exercises(*, sets(*))'
 
@@ -29,104 +30,80 @@ export async function fetchActiveSession(memberId: string) {
   return data[0] ?? null
 }
 
-/** Új edzés indítása, opcionálisan sablonból vagy egyetlen gyakorlattal (pl. futás). */
-export async function startSession(memberId: string, opts: { template?: Template; exercise?: Exercise } = {}): Promise<string> {
-  const name = opts.template?.name ?? opts.exercise?.name ?? 'Edzés'
-  const session = must(
-    await db().from('sessions').insert({ member_id: memberId, template_id: opts.template?.id ?? null, name }).select('id').single(),
-  )
-  if (opts.template) {
-    const tes = must(
-      await db().from('template_exercises').select('*').eq('template_id', opts.template.id).order('position'),
-    ) as TemplateExercise[]
-    for (const [i, te] of tes.entries()) {
-      const se = must(
-        await db().from('session_exercises').insert({ session_id: session.id, exercise_id: te.exercise_id, position: i }).select('id').single(),
-      )
-      const sets = Array.from({ length: Math.max(1, te.target_sets) }, (_, k) => ({
-        session_exercise_id: se.id,
-        set_number: k + 1,
-      }))
-      must(await db().from('sets').insert(sets))
-    }
-  } else if (opts.exercise) {
-    await addExerciseToSession(session.id, opts.exercise.id, 0)
-  }
-  return session.id
+// ---------------------------------------------------------------
+// Lájkok és kommentek
+// ---------------------------------------------------------------
+
+export interface Social { likes: SessionLike[]; comments: Pick<SessionComment, 'id' | 'session_id' | 'member_id'>[] }
+
+/** Az edzések lájkjai és kommentjei. Ha a 004-es SQL még nincs lefuttatva, üreset ad. */
+export async function fetchSocial(sessionIds: string[]): Promise<Social> {
+  if (!sessionIds.length) return { likes: [], comments: [] }
+  const [l, c] = await Promise.all([
+    db().from('session_likes').select('*').in('session_id', sessionIds),
+    db().from('session_comments').select('id, session_id, member_id').in('session_id', sessionIds),
+  ])
+  if (l.error || c.error) return { likes: [], comments: [] }
+  return { likes: l.data as SessionLike[], comments: c.data as Social['comments'] }
 }
 
-export async function addExerciseToSession(sessionId: string, exerciseId: string, position: number) {
-  const se = must(
-    await db().from('session_exercises').insert({ session_id: sessionId, exercise_id: exerciseId, position }).select('id').single(),
-  )
-  must(await db().from('sets').insert({ session_exercise_id: se.id, set_number: 1 }))
-  return se.id as string
+export async function setLike(sessionId: string, memberId: string, liked: boolean) {
+  if (liked) must(await db().from('session_likes').upsert({ session_id: sessionId, member_id: memberId }, { onConflict: 'session_id,member_id', ignoreDuplicates: true }))
+  else must(await db().from('session_likes').delete().eq('session_id', sessionId).eq('member_id', memberId))
 }
 
-export async function addSet(sessionExerciseId: string, setNumber: number, from?: Partial<WorkoutSet>) {
-  return must(
-    await db().from('sets').insert({
-      session_exercise_id: sessionExerciseId,
-      set_number: setNumber,
-      reps: from?.reps ?? null,
-      weight_kg: from?.weight_kg ?? null,
-      distance_m: from?.distance_m ?? null,
-      duration_s: from?.duration_s ?? null,
-    }).select('*').single(),
-  ) as WorkoutSet
+export async function fetchComments(sessionId: string): Promise<SessionComment[]> {
+  return must(await db().from('session_comments').select('*').eq('session_id', sessionId).order('created_at'))
 }
 
-const pending = new Set<Promise<unknown>>()
-
-/** Megvárja a még folyamatban lévő sorozat-mentéseket. */
-export async function flushPending() {
-  while (pending.size) await Promise.allSettled([...pending])
+export async function addComment(sessionId: string, memberId: string, body: string): Promise<SessionComment> {
+  return must(await db().from('session_comments').insert({ session_id: sessionId, member_id: memberId, body }).select('*').single())
 }
 
-export async function updateSet(id: string, patch: Partial<WorkoutSet>) {
-  const p = Promise.resolve(db().from('sets').update(patch).eq('id', id))
-  pending.add(p)
+export async function deleteComment(id: string) {
+  must(await db().from('session_comments').delete().eq('id', id))
+}
+
+export interface Activity { kind: 'like' | 'comment'; session_id: string; session_name: string; member_id: string; body?: string; created_at: string }
+
+/** Mások reakciói a saját edzéseimre, a megadott időpont óta. */
+export async function fetchActivity(memberId: string, since: string): Promise<Activity[]> {
+  const [l, c] = await Promise.all([
+    db().from('session_likes').select('session_id, member_id, created_at, sessions!inner(name, member_id)')
+      .eq('sessions.member_id', memberId).neq('member_id', memberId).gt('created_at', since).order('created_at', { ascending: false }).limit(20),
+    db().from('session_comments').select('session_id, member_id, body, created_at, sessions!inner(name, member_id)')
+      .eq('sessions.member_id', memberId).neq('member_id', memberId).gt('created_at', since).order('created_at', { ascending: false }).limit(20),
+  ])
+  if (l.error || c.error) return []
+  type R = { session_id: string; member_id: string; created_at: string; body?: string; sessions: { name: string } }
+  const map = (kind: Activity['kind']) => (r: R): Activity => ({ kind, session_id: r.session_id, session_name: r.sessions.name, member_id: r.member_id, body: r.body, created_at: r.created_at })
+  return [...(l.data as unknown as R[]).map(map('like')), ...(c.data as unknown as R[]).map(map('comment'))]
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+}
+
+// ---------------------------------------------------------------
+// Sablonok és heti terv
+// ---------------------------------------------------------------
+
+export type TemplateFull = Template & { template_exercises: TemplateExercise[] }
+
+export async function fetchTemplates(): Promise<TemplateFull[]> {
+  return withCache('templates', async () => must(await db().from('templates').select('*, template_exercises(*)').order('name')))
+}
+
+export type PlanFull = Plan & { plan_days: PlanDay[] }
+
+/** A tag aktív heti terve (gyorsítótárazva). null, ha nincs, vagy ha a 004-es SQL még nincs lefuttatva. */
+export async function fetchPlan(memberId: string): Promise<PlanFull | null> {
   try {
-    must(await p)
-  } finally {
-    pending.delete(p)
+    return await withCache(`plan.${memberId}`, async () => {
+      const rows = must<PlanFull[]>(await db().from('plans').select('*, plan_days(*)').eq('member_id', memberId).eq('active', true)
+        .order('created_at', { ascending: false }).limit(1))
+      const p = rows[0] ?? null
+      p?.plan_days.sort((a, b) => (a.weekday ?? 9) - (b.weekday ?? 9) || a.position - b.position)
+      return p
+    })
+  } catch {
+    return null
   }
-}
-
-const hasValues = (x: WorkoutSet) => x.reps != null || x.distance_m != null || x.duration_s != null
-
-/** Kész sorozat: kipipálták, vagy beírtak értéket. */
-export const countsAsDone = (x: WorkoutSet) => x.done || hasValues(x)
-
-export async function deleteSet(id: string) {
-  must(await db().from('sets').delete().eq('id', id))
-}
-
-export async function deleteSessionExercise(id: string) {
-  must(await db().from('session_exercises').delete().eq('id', id))
-}
-
-/**
- * Befejezés: a kitöltött, de ki nem pipált sorozatok is késznek számítanak;
- * az üres sorozatok és gyakorlatok törlődnek. Friss szerver-állapotból dolgozik.
- * false-t ad, ha egyetlen kitöltött sorozat sincs.
- */
-export async function finishSession(sessionId: string): Promise<boolean> {
-  await flushPending()
-  const s = await fetchSessionFull(sessionId)
-  if (!s) return false
-  const all = s.session_exercises.flatMap((se) => se.sets)
-  if (!all.some(countsAsDone)) return false
-  const toMark = all.filter((x) => !x.done && hasValues(x)).map((x) => x.id)
-  const empty = all.filter((x) => !countsAsDone(x)).map((x) => x.id)
-  if (toMark.length) must(await db().from('sets').update({ done: true }).in('id', toMark))
-  if (empty.length) must(await db().from('sets').delete().in('id', empty))
-  const emptyEx = s.session_exercises.filter((se) => !se.sets.some(countsAsDone)).map((se) => se.id)
-  if (emptyEx.length) must(await db().from('session_exercises').delete().in('id', emptyEx))
-  must(await db().from('sessions').update({ finished_at: new Date().toISOString() }).eq('id', s.id))
-  return true
-}
-
-export async function deleteSession(id: string) {
-  must(await db().from('sessions').delete().eq('id', id))
 }

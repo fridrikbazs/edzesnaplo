@@ -1,14 +1,12 @@
-import { Play } from 'lucide-react'
+import { Play, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import Header from '../components/Header'
-import { fetchActiveSession, startSession } from '../lib/api'
+import { fetchTemplates, type TemplateFull as T } from '../lib/api'
+import { useStartWorkout } from '../lib/start'
 import { useApp } from '../lib/store'
 import { db, must } from '../lib/supabase'
-import type { Template, TemplateExercise } from '../lib/types'
 
-type T = Template & { template_exercises: TemplateExercise[] }
-
+/** Sablonok listája (a Tervek oldal egyik füle). */
 export default function Templates() {
   const { me, memberById, exerciseById } = useApp()
   const nav = useNavigate()
@@ -16,10 +14,10 @@ export default function Templates() {
   const [err, setErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
+  const startWorkout = useStartWorkout()
+
   useEffect(() => {
-    db().from('templates').select('*, template_exercises(*)').order('name')
-      .then((r) => setList(must(r) as T[]))
-      .then(undefined, (e) => setErr(e.message))
+    fetchTemplates().then(setList).catch((e) => setErr(e.message))
   }, [])
 
   async function create() {
@@ -32,15 +30,8 @@ export default function Templates() {
 
   async function start(t: T) {
     setBusy(true)
-    try {
-      const active = await fetchActiveSession(me!.id)
-      if (active && !confirm(`Van egy befejezetlen edzésed (${active.name}). Mégis újat indítasz?`)) {
-        nav(`/workout/${active.id}`)
-        return
-      }
-      const id = await startSession(me!.id, { template: t })
-      nav(`/workout/${id}`)
-    } catch (e) { setErr((e as Error).message); setBusy(false) }
+    await startWorkout({ template: t })
+    setBusy(false)
   }
 
   const mine = list?.filter((t) => t.member_id === me!.id) ?? []
@@ -64,8 +55,8 @@ export default function Templates() {
 
   return (
     <>
-      <Header title="Sablonok" right={<button className="btn px-3 py-2" disabled={busy} onClick={create}>+ Új</button>} />
       <div className="space-y-3 p-3">
+        <button className="btn-secondary w-full" disabled={busy} onClick={create}><Plus size={18} /> Új sablon</button>
         {err && <p className="text-red-400">{err}</p>}
         {!list && !err && <p className="text-zinc-500">Betöltés…</p>}
         {list && (

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Header from '../components/Header'
 import SessionCard from '../components/SessionCard'
 import { fetchFinishedSessions } from '../lib/api'
+import { useSocial } from '../lib/social'
 import { useApp } from '../lib/store'
 import type { SessionFull } from '../lib/types'
 
@@ -11,6 +12,8 @@ export default function History() {
   const [limit, setLimit] = useState(30)
   const [list, setList] = useState<SessionFull[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
+
+  const { get, toggle } = useSocial((list ?? []).map((s) => s.id), me!.id)
 
   useEffect(() => {
     setList(null)
@@ -30,7 +33,7 @@ export default function History() {
         {err && <p className="text-red-400">{err}</p>}
         {!list && !err && <p className="text-zinc-500">Betöltés…</p>}
         {list?.length === 0 && <p className="text-zinc-500">Nincs még edzés.</p>}
-        {list?.map((s) => <SessionCard key={s.id} s={s} />)}
+        {list?.map((s) => <SessionCard key={s.id} s={s} social={get(s.id)} onLike={(liked) => toggle(s.id, liked)} />)}
         {list && list.length >= limit && (
           <button className="btn-secondary w-full" onClick={() => setLimit(limit + 30)}>Továbbiak</button>
         )}

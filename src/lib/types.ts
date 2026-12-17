@@ -61,3 +61,9 @@ export interface WorkoutSet {
 export interface SessionFull extends Session {
   session_exercises: (SessionExercise & { sets: WorkoutSet[] })[]
 }
+
+export interface SessionLike { session_id: string; member_id: string; created_at: string }
+export interface SessionComment { id: string; session_id: string; member_id: string; body: string; created_at: string }
+
+export interface Plan { id: string; member_id: string; name: string; active: boolean; created_at: string }
+export interface PlanDay { id: string; plan_id: string; template_id: string; weekday: number | null; position: number }
