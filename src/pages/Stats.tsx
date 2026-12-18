@@ -27,9 +27,18 @@ export default function Stats() {
   const [sessions, setSessions] = useState<SessionFull[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
 
+  const [attempt, setAttempt] = useState(0)
+
   useEffect(() => {
-    fetchFinishedSessions({ limit: 3000 }).then(setSessions).catch((e) => setErr(e.message))
-  }, [])
+    let alive = true
+    setErr(null)
+    // egy automatikus újrapróbálkozás: az ingyenes Supabase az első kérésre néha lassan / hibával válaszol
+    const get = () => fetchFinishedSessions({ limit: 3000 })
+    get().catch(() => new Promise((r) => setTimeout(r, 1500)).then(get))
+      .then((s) => alive && setSessions(s))
+      .catch((e) => alive && setErr(e.message))
+    return () => { alive = false }
+  }, [attempt])
 
   return (
     <>
@@ -38,7 +47,12 @@ export default function Stats() {
         <button className={`${tab === 'charts' ? 'chip-on' : 'chip'} flex items-center justify-center gap-2 py-2`} onClick={() => setParams({}, { replace: true })}><ChartNoAxesCombined size={16} strokeWidth={1.75} /> Grafikonok</button>
         <button className={`${tab === 'body' ? 'chip-on' : 'chip'} flex items-center justify-center gap-2 py-2`} onClick={() => setParams({ tab: 'body' }, { replace: true })}><PersonStanding size={16} strokeWidth={1.75} /> Izomtérkép</button>
       </div>
-      {err && <p className="p-3 text-red-400">{err}</p>}
+      {err && !sessions && (
+        <div className="space-y-2 p-3">
+          <p className="text-red-400">Nem sikerült betölteni: {err}</p>
+          <button className="btn-secondary" onClick={() => setAttempt(attempt + 1)}>Újra</button>
+        </div>
+      )}
       {!sessions && !err && <p className="p-3 text-zinc-500">Betöltés…</p>}
       {sessions && (tab === 'charts' ? <Charts sessions={sessions} /> : <Body sessions={sessions} />)}
     </>

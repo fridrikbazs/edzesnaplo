@@ -108,6 +108,33 @@ export async function fetchPlan(memberId: string): Promise<PlanFull | null> {
   }
 }
 
+/** A tag összes heti terve (az aktív elöl). null, ha a 004-es SQL még nincs lefuttatva. */
+export async function fetchPlans(memberId: string): Promise<PlanFull[] | null> {
+  try {
+    return await withCache(`plans.${memberId}`, async () => {
+      const rows = must<PlanFull[]>(await db().from('plans').select('*, plan_days(*)').eq('member_id', memberId).order('created_at'))
+      for (const p of rows) p.plan_days.sort((a, b) => (a.weekday ?? 9) - (b.weekday ?? 9) || a.position - b.position)
+      return rows.sort((a, b) => Number(b.active) - Number(a.active))
+    })
+  } catch {
+    return null
+  }
+}
+
+/** Egy terv aktívvá tétele (a többi inaktív lesz). */
+export async function activatePlan(memberId: string, planId: string) {
+  must(await db().from('plans').update({ active: false }).eq('member_id', memberId).neq('id', planId))
+  must(await db().from('plans').update({ active: true }).eq('id', planId))
+}
+
+/** A tag edzései két időpont között (naptárhoz, könnyű lekérdezés). */
+export async function fetchSessionsBetween(memberId: string, from: Date, to: Date) {
+  return must<{ id: string; name: string; started_at: string; template_id: string | null }[]>(
+    await db().from('sessions').select('id, name, started_at, template_id').eq('member_id', memberId).not('finished_at', 'is', null)
+      .gte('started_at', from.toISOString()).lt('started_at', to.toISOString()).order('started_at'),
+  )
+}
+
 // ---------------------------------------------------------------
 // Meghívások közös edzésre
 // ---------------------------------------------------------------

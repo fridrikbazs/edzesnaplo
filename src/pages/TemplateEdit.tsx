@@ -1,13 +1,16 @@
 import { ArrowLeftRight, ChevronDown, ChevronUp, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import ExercisePicker from '../components/ExercisePicker'
 import Header from '../components/Header'
+import ReviewCard from '../components/ReviewCard'
 import SubstituteSheet from '../components/SubstituteSheet'
+import { fetchFinishedSessions } from '../lib/api'
 import { parseNum } from '../lib/format'
+import { reviewTemplate } from '../lib/review'
 import { useApp } from '../lib/store'
 import { db, must } from '../lib/supabase'
-import type { Exercise, Template, TemplateExercise } from '../lib/types'
+import type { Exercise, SessionFull, Template, TemplateExercise } from '../lib/types'
 
 export default function TemplateEdit() {
   const { id } = useParams()
@@ -19,8 +22,17 @@ export default function TemplateEdit() {
   const [picking, setPicking] = useState<null | { replace?: TemplateExercise }>(null)
   const [swapping, setSwapping] = useState<TemplateExercise | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [sessions, setSessions] = useState<SessionFull[]>([])
+  const isNew = id === 'new'
 
   useEffect(() => {
+    if (isNew) {
+      // új sablon: csak az első gyakorlat hozzáadásakor mentjük, így üres sablon nem marad
+      setT({ id: '', member_id: me!.id, name: 'Új sablon', notes: null, created_at: '' })
+      setName('Új sablon')
+      setItems([])
+      return
+    }
     ;(async () => {
       try {
         const tpl = must(await db().from('templates').select('*').eq('id', id!).single()) as Template
@@ -29,7 +41,25 @@ export default function TemplateEdit() {
         setItems(must(await db().from('template_exercises').select('*').eq('template_id', id!).order('position')) as TemplateExercise[])
       } catch (e) { setErr((e as Error).message) }
     })()
-  }, [id])
+  }, [id, isNew, me])
+
+  useEffect(() => {
+    fetchFinishedSessions({ memberId: me!.id, limit: 120 }).then(setSessions).catch(() => {})
+  }, [me])
+
+  // kilépéskor a kiürített saját sablont eldobjuk (ha nincs benne egy heti tervben sem)
+  const live = useRef({ t, items })
+  live.current = { t, items }
+  useEffect(() => () => {
+    const { t: cur, items: its } = live.current
+    if (!cur?.id || cur.member_id !== me!.id || its.length) return
+    void (async () => {
+      const used = await db().from('plan_days').select('id').eq('template_id', cur.id).limit(1)
+      if (!used.error && used.data.length === 0) await db().from('templates').delete().eq('id', cur.id)
+    })()
+  }, [id, me])
+
+  const review = useMemo(() => (t ? reviewTemplate({ id: t.id, template_exercises: items }, exerciseById, t.member_id === me!.id ? sessions : []) : null), [t, items, exerciseById, sessions, me])
 
   if (err) return <p className="p-6 text-red-400">{err}</p>
   if (!t) return <p className="p-6 text-zinc-500">Betöltés…</p>
@@ -41,6 +71,7 @@ export default function TemplateEdit() {
 
   const saveName = () => run(async () => {
     const n = name.trim() || 'Névtelen sablon'
+    if (!t!.id) return
     must(await db().from('templates').update({ name: n }).eq('id', t!.id))
   })
 
@@ -48,11 +79,18 @@ export default function TemplateEdit() {
     const replace = picking?.replace
     setPicking(null)
     if (replace) return patch(replace, { exercise_id: ex.id })
+    let tid = t!.id
+    if (!tid) {
+      const nt = must(await db().from('templates').insert({ member_id: me!.id, name: name.trim() || 'Új sablon' }).select('*').single()) as Template
+      tid = nt.id
+      setT(nt)
+    }
     const row = must(await db().from('template_exercises').insert({
-      template_id: t!.id, exercise_id: ex.id, position: items.length, target_sets: 3,
+      template_id: tid, exercise_id: ex.id, position: items.length, target_sets: 3,
       target_reps: ex.tracking_type === 'weight_reps' || ex.tracking_type === 'reps' ? 10 : null,
     }).select('*').single()) as TemplateExercise
     setItems([...items, row])
+    if (!t!.id) nav(`/templates/${tid}`, { replace: true })
   })
 
   const patch = (te: TemplateExercise, p: Partial<TemplateExercise>) => run(async () => {
@@ -86,6 +124,7 @@ export default function TemplateEdit() {
   })
 
   const removeTemplate = () => run(async () => {
+    if (!t!.id) return nav(-1)
     if (!confirm('Törlöd a sablont? A vele végzett edzések megmaradnak.')) return
     must(await db().from('templates').delete().eq('id', t!.id))
     nav('/templates', { replace: true })
@@ -99,6 +138,10 @@ export default function TemplateEdit() {
           <input className="w-full text-lg font-semibold" value={name} onChange={(e) => setName(e.target.value)} onBlur={saveName} />
         ) : (
           <h2 className="text-lg font-semibold">{t.name}</h2>
+        )}
+
+        {isNew && items.length === 0 && (
+          <p className="text-sm text-zinc-500">Adj hozzá gyakorlatokat. A sablon az első gyakorlattal mentődik; ha üresen kilépsz, nem marad meg.</p>
         )}
 
         {items.map((te, i) => {
@@ -126,10 +169,12 @@ export default function TemplateEdit() {
           )
         })}
 
+        {review && <ReviewCard review={review} title="A sablon értékelése" />}
+
         {own ? (
           <>
             <button className="btn-secondary w-full" onClick={() => setPicking({})}>+ Gyakorlat hozzáadása</button>
-            <button className="btn-danger w-full" onClick={removeTemplate}>Sablon törlése</button>
+            <button className="btn-danger w-full" onClick={removeTemplate}>{t.id ? 'Sablon törlése' : 'Elvetés'}</button>
           </>
         ) : (
           <button className="btn-secondary w-full" onClick={copy}>Másolat a saját sablonjaim közé</button>

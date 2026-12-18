@@ -1,7 +1,9 @@
 import { CalendarDays, ChartNoAxesCombined, ClipboardList, Dumbbell, House, Play, Plus } from 'lucide-react'
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useState } from 'react'
 import { HashRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import ErrorBoundary from './components/ErrorBoundary'
 import StartSheet from './components/StartSheet'
+import { lazyRetry } from './lib/lazy'
 import { findActive } from './lib/start'
 import { AppProvider, useApp } from './lib/store'
 import { checkGroupCode, getGroupCode, isConfigured, setGroupCode } from './lib/supabase'
@@ -13,7 +15,7 @@ import Plans from './pages/Plans'
 import PlanWizard from './pages/PlanWizard'
 import TemplateEdit from './pages/TemplateEdit'
 import ExerciseDetail from './pages/ExerciseDetail'
-const Stats = lazy(() => import('./pages/Stats'))
+const Stats = lazyRetry(() => import('./pages/Stats'))
 import Profile from './pages/Profile'
 
 export default function App() {
@@ -93,6 +95,7 @@ function Gate() {
   return (
     <HashRouter>
       <div className="mx-auto min-h-dvh max-w-xl pb-24">
+        <RouteErrors>
         <Routes>
           <Route path="/" element={<Feed />} />
           <Route path="/workout/:id" element={<Workout />} />
@@ -107,10 +110,16 @@ function Gate() {
           <Route path="/stats" element={<Suspense fallback={<p className="p-6 text-zinc-500">Betöltés…</p>}><Stats /></Suspense>} />
           <Route path="/profile" element={<Profile />} />
         </Routes>
+        </RouteErrors>
       </div>
       <BottomNav />
     </HashRouter>
   )
+}
+
+function RouteErrors({ children }: { children: React.ReactNode }) {
+  const loc = useLocation()
+  return <ErrorBoundary resetKey={loc.pathname}>{children}</ErrorBoundary>
 }
 
 function BottomNav() {
