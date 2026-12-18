@@ -17,7 +17,11 @@ export type DraftExercise = Omit<SessionFull['session_exercises'][number], 'sets
   /** az ajánlott értékeket már beírtuk (csak helyben) */
   recApplied?: boolean
 }
-export type Draft = Omit<SessionFull, 'session_exercises'> & { session_exercises: DraftExercise[] }
+export type Draft = Omit<SessionFull, 'session_exercises'> & {
+  session_exercises: DraftExercise[]
+  /** befejezett edzés utólagos szerkesztése folyik (csak helyben) */
+  editing?: boolean
+}
 
 const PREFIX = 'edzesnaplo.draft.'
 const mem = new Map<string, Draft | null>()
@@ -79,7 +83,7 @@ export function localActive(memberId: string): Draft | null {
 
 /** Befejezett, már feltöltött edzések helyi példányát eltakarítjuk. */
 function cleanup() {
-  for (const d of allDrafts()) if (d.finished_at && !hasPendingFor(d.id)) drop(d.id)
+  for (const d of allDrafts()) if (d.finished_at && !d.editing && !hasPendingFor(d.id)) drop(d.id)
 }
 onDrained(cleanup)
 
@@ -186,10 +190,37 @@ export function addExercise(sessionId: string, exerciseId: string) {
   })
 }
 
-export function removeExercise(sessionId: string, seId: string) {
+/** Gyakorlat törlése; visszaadja, amivel a „Visszavonás” helyre tudja tenni. */
+export function removeExercise(sessionId: string, seId: string): (() => void) | null {
+  const d = getDraft(sessionId)
+  const idx = d?.session_exercises.findIndex((x) => x.id === seId) ?? -1
+  if (!d || idx < 0) return null
+  const removed = structuredClone(d.session_exercises[idx])
   mutate(sessionId, (d) => {
     d.session_exercises = d.session_exercises.filter((x) => x.id !== seId)
     enqueue({ kind: 'delete', table: 'session_exercises', ids: [seId], sessionId })
+    return d
+  })
+  return () => mutate(sessionId, (d) => {
+    d.session_exercises.splice(Math.min(idx, d.session_exercises.length), 0, removed)
+    d.session_exercises.forEach((x, i) => (x.position = i))
+    enqueue({ kind: 'insert', table: 'session_exercises', rows: [seRow(removed)], sessionId })
+    if (removed.sets.length) enqueue({ kind: 'insert', table: 'sets', rows: removed.sets.map(stripSet), sessionId })
+    for (const x of d.session_exercises) enqueue({ kind: 'update', table: 'session_exercises', ids: [x.id], patch: { position: x.position }, sessionId })
+    return d
+  })
+}
+
+/** Gyakorlat mozgatása edzés közben (dir: -1 fel, +1 le). */
+export function moveExercise(sessionId: string, seId: string, dir: -1 | 1) {
+  mutate(sessionId, (d) => {
+    const i = d.session_exercises.findIndex((x) => x.id === seId)
+    const j = i + dir
+    if (i < 0 || j < 0 || j >= d.session_exercises.length) return d
+    ;[d.session_exercises[i], d.session_exercises[j]] = [d.session_exercises[j], d.session_exercises[i]]
+    d.session_exercises.forEach((x, k) => (x.position = k))
+    for (const x of [d.session_exercises[i], d.session_exercises[j]])
+      enqueue({ kind: 'update', table: 'session_exercises', ids: [x.id], patch: { position: x.position }, sessionId })
     return d
   })
 }
@@ -241,12 +272,25 @@ export function propagateValues(sessionId: string, setId: string) {
   })
 }
 
-export function removeSet(sessionId: string, setId: string) {
+/** Sorozat törlése; visszaadja, amivel a „Visszavonás” helyre tudja tenni. */
+export function removeSet(sessionId: string, setId: string): (() => void) | null {
+  const d = getDraft(sessionId)
+  const se = d?.session_exercises.find((x) => x.sets.some((s) => s.id === setId))
+  if (!se) return null
+  const idx = se.sets.findIndex((s) => s.id === setId)
+  const removed = structuredClone(se.sets[idx])
   mutate(sessionId, (d) => {
     for (const se of d.session_exercises) se.sets = se.sets.filter((s) => s.id !== setId)
     return d
   })
   enqueue({ kind: 'delete', table: 'sets', ids: [setId], sessionId })
+  return () => mutate(sessionId, (d) => {
+    const target = d.session_exercises.find((x) => x.id === se.id)
+    if (!target) return d
+    target.sets.splice(Math.min(idx, target.sets.length), 0, removed)
+    enqueue({ kind: 'insert', table: 'sets', rows: [stripSet(removed)], sessionId })
+    return d
+  })
 }
 
 /** „Mint legutóbb”: a sorozatok számát és értékeit a legutóbbi alkalomhoz igazítja (még nem pipálja ki). */
@@ -357,9 +401,10 @@ export function swapExercise(sessionId: string, seId: string, newExerciseId: str
  * az üresek törlődnek. Az ajánlással kitöltött, ki nem pipált sorozatok csak includeAuto esetén maradnak.
  * false, ha egyetlen kész sorozat sincs.
  */
-export function finishLocal(sessionId: string, includeAuto = false): boolean {
+export function finishLocal(sessionId: string, includeAuto = false, finishedAt?: string): boolean {
   const d = getDraft(sessionId)
   if (!d) return false
+  const editing = Boolean(d.editing)
   const counts = (x: DraftSet) => x.done || ((includeAuto || !x.auto) && hasValues(x))
   const all = d.session_exercises.flatMap((se) => se.sets)
   if (!all.some(counts)) return false
@@ -372,13 +417,34 @@ export function finishLocal(sessionId: string, includeAuto = false): boolean {
   }
   const emptyEx = next.session_exercises.filter((se) => !se.sets.length).map((se) => se.id)
   next.session_exercises = next.session_exercises.filter((se) => se.sets.length)
-  next.finished_at = new Date().toISOString()
+  // utólagos szerkesztésnél az eredeti befejezési idő marad
+  next.finished_at = editing && d.finished_at ? d.finished_at : finishedAt ?? new Date().toISOString()
+  delete next.editing
   put(next)
   if (toMark.length) enqueue({ kind: 'update', table: 'sets', ids: toMark, patch: { done: true }, sessionId })
   if (empty.length) enqueue({ kind: 'delete', table: 'sets', ids: empty, sessionId })
   if (emptyEx.length) enqueue({ kind: 'delete', table: 'session_exercises', ids: emptyEx, sessionId })
-  enqueue({ kind: 'update', table: 'sessions', ids: [sessionId], patch: { finished_at: next.finished_at }, sessionId })
+  if (!editing) enqueue({ kind: 'update', table: 'sessions', ids: [sessionId], patch: { finished_at: next.finished_at }, sessionId })
+  else if (!hasPendingFor(sessionId)) cleanup()
   return true
+}
+
+/** Befejezett saját edzés megnyitása utólagos javításra (ugyanaz a naplózó képernyő). */
+export async function startEdit(id: string): Promise<boolean> {
+  const local = getDraft(id)
+  const s = local ?? (await fetchSessionFull(id))
+  if (!s || !s.finished_at) return false
+  put({ ...structuredClone(s), editing: true })
+  return true
+}
+
+/** Napok óta nyitva hagyott edzés lezárása: a befejezés ideje a sorozatok számából becsült (20–120 perc). */
+export function finishStale(sessionId: string): boolean {
+  const d = getDraft(sessionId)
+  if (!d) return false
+  const sets = d.session_exercises.flatMap((se) => se.sets).filter((x) => x.done || hasValues(x)).length
+  const minutes = Math.min(120, Math.max(20, sets * 3))
+  return finishLocal(sessionId, true, new Date(Date.parse(d.started_at) + minutes * 60_000).toISOString())
 }
 
 /** Ajánlással kitöltött, de ki nem pipált sorozatok száma. */
@@ -389,4 +455,24 @@ export function pendingAutoSets(sessionId: string): number {
 export function discardLocal(sessionId: string) {
   drop(sessionId)
   enqueue({ kind: 'delete', table: 'sessions', ids: [sessionId], sessionId })
+}
+
+/**
+ * Gyors rögzítés utólag, GPS nélkül (pl. futás): egy befejezett edzés egyetlen sorozattal.
+ * Offline is működik, net esetén feltöltődik.
+ */
+export function logQuickSession(memberId: string, ex: Exercise, opts: { startedAt: Date; distanceM: number | null; durationS: number | null; name?: string }): string {
+  const id = newId()
+  const seId = newId()
+  const started = opts.startedAt.toISOString()
+  const finished = new Date(opts.startedAt.getTime() + (opts.durationS ?? 30 * 60) * 1000).toISOString()
+  const set: DraftSet = { ...emptySet(seId, 1, { distance_m: opts.distanceM, duration_s: opts.durationS }), done: true }
+  const se: DraftExercise = { id: seId, session_id: id, exercise_id: ex.id, position: 0, notes: null, sets: [set] }
+  const d: Draft = { id, member_id: memberId, template_id: null, name: opts.name ?? ex.name, started_at: started, finished_at: finished, notes: null, session_exercises: [se] }
+  put(d)
+  const { session_exercises: _se, ...session } = d
+  enqueue({ kind: 'insert', table: 'sessions', rows: [session], sessionId: id })
+  enqueue({ kind: 'insert', table: 'session_exercises', rows: [seRow(se)], sessionId: id })
+  enqueue({ kind: 'insert', table: 'sets', rows: [stripSet(set)], sessionId: id })
+  return id
 }

@@ -145,13 +145,13 @@ export default function BodyMap({ results, selected = null, onSelect, highlight,
           <stop offset="100%" stopColor="#0e0e10" />
         </linearGradient>
         <linearGradient id="bm-sheen" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#fff" stopOpacity="0.28" />
+          <stop offset="0%" stopColor="#fff" stopOpacity="0.16" />
           <stop offset="45%" stopColor="#fff" stopOpacity="0.04" />
           <stop offset="100%" stopColor="#000" stopOpacity="0.25" />
         </linearGradient>
         <filter id="bm-glow" x="-30%" y="-30%" width="160%" height="160%">
-          <feGaussianBlur in="SourceGraphic" stdDeviation="3.5" result="blur" />
-          <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.55 0" result="soft" />
+          <feGaussianBlur in="SourceGraphic" stdDeviation="2" result="blur" />
+          <feColorMatrix in="blur" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 0.4 0" result="soft" />
           <feMerge><feMergeNode in="soft" /><feMergeNode in="SourceGraphic" /></feMerge>
         </filter>
         <pattern id="bm-grid" width="20" height="20" patternUnits="userSpaceOnUse">
@@ -186,14 +186,14 @@ export default function BodyMap({ results, selected = null, onSelect, highlight,
 export function LevelLegend() {
   return (
     <div className="mt-2 grid grid-cols-6 gap-1 text-[10px] text-zinc-400">
-      {LEVELS.map((l) => (
+      {LEVELS.map((l, i) => (
         <div key={l.name} className="flex flex-col items-center gap-1">
-          <span className="h-1.5 w-full rounded-full" style={{ background: l.color, boxShadow: `0 0 8px ${l.color}66` }} />
+          <span className="flex h-4 w-full items-center justify-center rounded-full text-[10px] font-bold text-black" style={{ background: l.color }}>{i + 1}</span>
           {l.name}
         </div>
       ))}
       <div className="flex flex-col items-center gap-1">
-        <span className="h-1.5 w-full rounded-full" style={{ background: NO_DATA }} />
+        <span className="h-4 w-full rounded-full" style={{ background: NO_DATA }} />
         Nincs adat
       </div>
     </div>

@@ -1,5 +1,6 @@
 import { ArrowLeftRight, Search, Star } from 'lucide-react'
 import { substitutes } from '../lib/patterns'
+import { useBackToClose } from './Dialogs'
 import { describeSet } from '../lib/format'
 import { useApp } from '../lib/store'
 import type { Exercise, WorkoutSet } from '../lib/types'
@@ -13,7 +14,8 @@ export default function SubstituteSheet({ ex, prev, onPick, onSearch, onClose }:
   onClose: () => void
 }) {
   const { exercises } = useApp()
-  const [best, ...rest] = substitutes(ex, exercises).slice(0, 12)
+  useBackToClose(onClose)
+  const [best, ...rest] = substitutes(ex, exercises, prev ? new Set(Object.keys(prev)) : undefined).slice(0, 12)
   const lastOf = (e: Exercise) => {
     const last = prev?.[e.id]
     return last && last.length > 0 ? describeSet(e, last[last.length - 1]) : null

@@ -17,17 +17,25 @@ const MUSCLE_TO_FOCUS: Record<MuscleId, FocusGroup> = {
   quads: 'legs', hamstrings: 'legs', calves: 'legs', glutes: 'glutes',
 }
 
+const WIZARD_KEY = 'edzesnaplo.planWizard'
+type WizardState = { weekdays: number[]; split: SplitId | null; focus: FocusGroup[]; equipment: string[]; perDay: number; goal: Goal }
+
 /** Heti terv összeállítása néhány kérdés alapján. */
 export default function PlanWizard() {
   const { me, exercises, exerciseById } = useApp()
   const nav = useNavigate()
-  const [weekdays, setWeekdays] = useState<number[]>(defaultWeekdays(3))
-  const [split, setSplit] = useState<SplitId | null>(null)
-  const [focus, setFocus] = useState<FocusGroup[]>([])
+  // a legutóbbi beállításokból indulunk, így kilépés után sem kell újra mindent bekattintani
+  const saved = useMemo(() => { try { return JSON.parse(localStorage.getItem(WIZARD_KEY) ?? 'null') as Partial<WizardState> | null } catch { return null } }, [])
+  const [weekdays, setWeekdays] = useState<number[]>(saved?.weekdays ?? defaultWeekdays(3))
+  const [split, setSplit] = useState<SplitId | null>(saved?.split ?? null)
+  const [focus, setFocus] = useState<FocusGroup[]>(saved?.focus ?? [])
   const [suggested, setSuggested] = useState<FocusGroup[]>([])
-  const [equipment, setEquipment] = useState<string[]>([...EQUIPMENT])
-  const [perDay, setPerDay] = useState(5)
-  const [goal, setGoal] = useState<Goal>('hypertrophy')
+  const [equipment, setEquipment] = useState<string[]>(saved?.equipment ?? [...EQUIPMENT])
+  const [perDay, setPerDay] = useState(saved?.perDay ?? 5)
+  const [goal, setGoal] = useState<Goal>(saved?.goal ?? 'hypertrophy')
+  useEffect(() => {
+    localStorage.setItem(WIZARD_KEY, JSON.stringify({ weekdays, split, focus, equipment, perDay, goal } satisfies WizardState))
+  }, [weekdays, split, focus, equipment, perDay, goal])
   const [busy, setBusy] = useState(false)
   const [hasActive, setHasActive] = useState(false)
   const [makeActive, setMakeActive] = useState(true)
@@ -65,18 +73,22 @@ export default function PlanWizard() {
   async function save() {
     setBusy(true)
     setErr(null)
+    const tpls = plan.map(() => ({ id: newId() }))
+    const planId = newId()
     try {
-      const tpls = plan.map(() => ({ id: newId() }))
       must(await db().from('templates').insert(plan.map((d, i) => ({ id: tpls[i].id, member_id: me!.id, name: d.name, notes: DAY_LABEL[d.type] }))))
       must(await db().from('template_exercises').insert(plan.flatMap((d, i) => d.exercises.map((x, k) => ({
         template_id: tpls[i].id, exercise_id: x.exercise.id, position: k, target_sets: x.sets, target_reps: x.reps,
       })))))
       const active = makeActive || !hasActive
       if (active) must(await db().from('plans').update({ active: false }).eq('member_id', me!.id))
-      const p = must<{ id: string }>(await db().from('plans').insert({ member_id: me!.id, name: `${SPLITS[activeSplit].label} – heti ${plan.length} nap`, active }).select('id').single())
+      const p = must<{ id: string }>(await db().from('plans').insert({ id: planId, member_id: me!.id, name: `${SPLITS[activeSplit].label} – heti ${plan.length} nap`, active }).select('id').single())
       must(await db().from('plan_days').insert(plan.map((d, i) => ({ plan_id: p.id, template_id: tpls[i].id, weekday: d.weekday, position: i }))))
       nav(`/plan?plan=${p.id}`, { replace: true })
     } catch (e) {
+      // félbeszakadt mentés: ne maradjanak félkész sablonok / terv
+      await db().from('plans').delete().eq('id', planId)
+      await db().from('templates').delete().in('id', tpls.map((t) => t.id))
       const msg = (e as Error).message
       setErr(msg.includes('plan') ? 'A heti tervhez először le kell futtatni a 004-es SQL frissítést a Supabase-ben.' : msg)
       setBusy(false)

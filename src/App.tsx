@@ -1,6 +1,7 @@
 import { CalendarDays, ChartNoAxesCombined, ClipboardList, Dumbbell, House, Play, Plus } from 'lucide-react'
-import { Suspense, useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { HashRouter, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { DialogHost } from './components/Dialogs'
 import ErrorBoundary from './components/ErrorBoundary'
 import StartSheet from './components/StartSheet'
 import { lazyRetry } from './lib/lazy'
@@ -92,7 +93,13 @@ function PickMember() {
 
 function Gate() {
   const { me } = useApp()
-  if (!me) return <PickMember />
+  // a Statisztika kódját induláskor a háttérben előre letöltjük, hogy megnyitáskor már kész legyen
+  useEffect(() => {
+    if (!me) return
+    const t = setTimeout(() => Stats.preload(), 2500)
+    return () => clearTimeout(t)
+  }, [me])
+  if (!me) return <><PickMember /><DialogHost /></>
   return (
     <HashRouter>
       <div className="mx-auto min-h-dvh max-w-xl pb-24">
@@ -108,13 +115,14 @@ function Gate() {
           <Route path="/templates/:id" element={<TemplateEdit />} />
           <Route path="/exercises" element={<Navigate to="/plan?tab=exercises" replace />} />
           <Route path="/exercises/:id" element={<ExerciseDetail />} />
-          <Route path="/stats" element={<Suspense fallback={<p className="p-6 text-zinc-500">Betöltés…</p>}><Stats /></Suspense>} />
+          <Route path="/stats" element={<Stats />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/beer" element={<BeerPage />} />
         </Routes>
         </RouteErrors>
       </div>
       <BottomNav />
+      <DialogHost />
     </HashRouter>
   )
 }

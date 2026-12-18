@@ -1,4 +1,5 @@
-import { Heart, Play, Send, X } from 'lucide-react'
+import { confirmDialog, toast } from '../components/Dialogs'
+import { Heart, Pencil, Play, Send, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Header from '../components/Header'
@@ -10,7 +11,7 @@ import { notify } from '../lib/push'
 import { useSocial } from '../lib/social'
 import { useApp } from '../lib/store'
 import type { SessionComment, SessionFull } from '../lib/types'
-import { discardLocal, getDraft } from '../lib/workout'
+import { discardLocal, getDraft, startEdit } from '../lib/workout'
 
 export default function SessionDetail() {
   const { id } = useParams()
@@ -22,7 +23,8 @@ export default function SessionDetail() {
   useEffect(() => {
     // a még fel nem töltött (offline befejezett) edzés a telefonról jön
     const local = getDraft(id!)
-    if (local) setS(local)
+    // félbehagyott javítás: a szerveren lévő (már részben frissült) állapotot mutatjuk, a helyi piszkozat a javító képernyőé
+    if (local && !local.editing) setS(local)
     else fetchSessionFull(id!).then(setS).catch((e) => setErr(e.message))
   }, [id])
 
@@ -34,8 +36,8 @@ export default function SessionDetail() {
   const st = sessionStats(s, exerciseById)
   const mine = s.member_id === me!.id
 
-  function remove() {
-    if (!confirm('Biztosan törlöd ezt az edzést? Nem visszavonható.')) return
+  async function remove() {
+    if (!(await confirmDialog('Törlöd ezt az edzést?', { body: 'Nem visszavonható.', ok: 'Törlés', danger: true }))) return
     discardLocal(s!.id)
     nav('/', { replace: true })
   }
@@ -86,6 +88,13 @@ export default function SessionDetail() {
 
         {s.finished_at && <SocialSection sessionId={s.id} mine={mine} owner={s} />}
 
+        {mine && s.finished_at && (
+          <button className="btn-secondary w-full" onClick={async () => {
+            try {
+              if (await startEdit(s.id)) nav(`/workout/${s.id}`)
+            } catch (e) { toast(`Nem sikerült megnyitni: ${(e as Error).message}`, { tone: 'error' }) }
+          }}><Pencil size={16} /> Edzés javítása</button>
+        )}
         {mine && <button className="btn-danger w-full" onClick={remove}>Edzés törlése</button>}
       </div>
     </>
@@ -147,7 +156,7 @@ function SocialSection({ sessionId, mine, owner }: { sessionId: string; mine: bo
   }
 
   async function remove(id: string) {
-    if (!confirm('Törlöd a kommentet?')) return
+    if (!(await confirmDialog('Törlöd a kommentet?', { ok: 'Törlés', danger: true }))) return
     try {
       await deleteComment(id)
       setComments((cur) => cur?.filter((c) => c.id !== id) ?? null)
