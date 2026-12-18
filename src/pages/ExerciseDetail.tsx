@@ -2,6 +2,7 @@ import { ArrowLeftRight } from 'lucide-react'
 import { Suspense, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import BodyMap from '../components/BodyMap'
+import ExerciseFigure from '../components/ExerciseFigure'
 import Header from '../components/Header'
 import { groupOf, howTo, targetsOf } from '../lib/anatomy'
 import { lazyRetry } from '../lib/lazy'
@@ -62,8 +63,13 @@ export default function ExerciseDetail() {
         {ex.name_en && <p className="italic text-zinc-300">{ex.name_en}</p>}
         <p className="text-sm text-zinc-400">{groupOf(ex)} · {ex.equipment} · {TRACKING_LABEL[ex.tracking_type]}</p>
         <div className="card flex items-center gap-3 p-3">
-          <BodyMap highlight={targetsOf(ex)} className="w-40 shrink-0 select-none" />
-          {howTo(ex) && <p className="text-sm text-zinc-300">{howTo(ex)}</p>}
+          <div className="w-full space-y-2">
+            <div className="flex items-center gap-2">
+              <ExerciseFigure ex={ex} detailed className="aspect-square w-1/2 shrink-0 rounded-2xl bg-panel-2" />
+              <BodyMap highlight={targetsOf(ex)} className="w-1/2 select-none" />
+            </div>
+            {howTo(ex) && <p className="text-sm text-zinc-300">{howTo(ex)}</p>}
+          </div>
         </div>
         <div className="flex gap-2 overflow-x-auto">
           {members.map((m) => (
