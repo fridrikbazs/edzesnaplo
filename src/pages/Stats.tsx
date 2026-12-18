@@ -1,9 +1,10 @@
-import { ChartNoAxesCombined, Check, PersonStanding } from 'lucide-react'
+import { ChartNoAxesCombined, Check, PersonStanding, Trophy } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import BodyMap, { LevelLegend } from '../components/BodyMap'
 import { CategoryBars, WeeklyBars, WeeklyLines } from '../components/Charts'
 import Header from '../components/Header'
+import RecordsWall from '../components/RecordsWall'
 import { fetchFinishedSessions, fetchPlan } from '../lib/api'
 import { GRADE_LABEL, summarizeWeek } from '../lib/weekly'
 import { startOfWeek } from './Feed'
@@ -25,7 +26,7 @@ const PERIODS = [
 
 export default function Stats() {
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'body' ? 'body' : 'charts'
+  const tab = params.get('tab') === 'body' ? 'body' : params.get('tab') === 'records' ? 'records' : 'charts'
   const [sessions, setSessions] = useState<SessionFull[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
 
@@ -45,9 +46,10 @@ export default function Stats() {
   return (
     <>
       <Header title="Statisztika" />
-      <div className="grid grid-cols-2 gap-1 p-3 pb-0">
+      <div className="grid grid-cols-3 gap-1 p-3 pb-0">
         <button className={`${tab === 'charts' ? 'chip-on' : 'chip'} flex items-center justify-center gap-2 py-2`} onClick={() => setParams({}, { replace: true })}><ChartNoAxesCombined size={16} strokeWidth={1.75} /> Grafikonok</button>
         <button className={`${tab === 'body' ? 'chip-on' : 'chip'} flex items-center justify-center gap-2 py-2`} onClick={() => setParams({ tab: 'body' }, { replace: true })}><PersonStanding size={16} strokeWidth={1.75} /> Izomtérkép</button>
+        <button className={`${tab === 'records' ? 'chip-on' : 'chip'} flex items-center justify-center gap-2 py-2`} onClick={() => setParams({ tab: 'records' }, { replace: true })}><Trophy size={16} strokeWidth={1.75} /> Rekordok</button>
       </div>
       {err && !sessions && (
         <div className="space-y-2 p-3">
@@ -56,7 +58,7 @@ export default function Stats() {
         </div>
       )}
       {!sessions && !err && <p className="p-3 text-zinc-500">Betöltés…</p>}
-      {sessions && (tab === 'charts' ? <Charts sessions={sessions} /> : <Body sessions={sessions} />)}
+      {sessions && (tab === 'charts' ? <Charts sessions={sessions} /> : tab === 'records' ? <RecordsWall sessions={sessions} /> : <Body sessions={sessions} />)}
     </>
   )
 }
@@ -151,7 +153,7 @@ function Charts({ sessions }: { sessions: SessionFull[] }) {
   const totalMin = mine.reduce((a, s) => a + (Date.parse(s.finished_at!) - Date.parse(s.started_at)) / 60000, 0)
   const anyKm = period.some((s) => ids.includes(s.member_id) && km(s) > 0)
   const muscleData = setsByMuscle(period, ids, exerciseById).sort((a, b) => (Number(b[me!.id]) || 0) - (Number(a[me!.id]) || 0))
-  const prs = personalRecords(sessions, me!.id, exerciseById).slice(0, 10)
+  const prs = personalRecords(sessions, me!.id, exerciseById).slice(0, 5)
 
   return (
     <div className="space-y-3 p-3">
@@ -272,7 +274,7 @@ function Charts({ sessions }: { sessions: SessionFull[] }) {
         </ol>
       </Card>
 
-      <Card title="Személyes rekordok">
+      <Card title="Személyes rekordok" right={<Link to="/stats?tab=records" className="text-xs text-emerald-400">Rekordok fala →</Link>}>
         {prs.length === 0 && <p className="text-sm text-zinc-500">Még nincs adat.</p>}
         <table className="w-full text-sm">
           {prs.length > 0 && (

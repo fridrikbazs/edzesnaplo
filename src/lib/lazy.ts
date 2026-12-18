@@ -7,7 +7,8 @@ const KEY = 'edzesnaplo.chunkReload'
  * fájlt kérne (új telepítés után a szerveren más a neve), egyszer újratölti az oldalt,
  * így a friss verzió töltődik be. Ez okozta, hogy a Statisztika néha csak frissítésre jött be.
  */
-export function lazyRetry<T extends ComponentType<object>>(factory: () => Promise<{ default: T }>) {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export function lazyRetry<T extends ComponentType<any>>(factory: () => Promise<{ default: T }>) {
   return lazy(async () => {
     try {
       const m = await factory()

@@ -1,9 +1,11 @@
-import { Bell, BellOff } from 'lucide-react'
+import { Bell, BellOff, Download, FileJson } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Header from '../components/Header'
 import { parseNum } from '../lib/format'
-import { currentSubscription, disablePush, enablePush, isIosBrowser, pushConfigured, pushSupported } from '../lib/push'
+import { exportCsv, exportJson } from '../lib/export'
+import { currentSubscription, disablePush, enablePush, isIosBrowser, NOTIFY_KINDS, pushConfigured, pushSupported, saveNotifyPrefs } from '../lib/push'
+import type { NotifyKind } from '../lib/types'
 import { useApp } from '../lib/store'
 import { db, must } from '../lib/supabase'
 
@@ -71,6 +73,7 @@ export default function Profile() {
           <button className="btn w-full" disabled={busy} onClick={save}>Mentés</button>
         </div>
         <PushCard memberId={me!.id} />
+        <BackupCard />
         <button className="btn-secondary w-full" onClick={() => nav('/stats?tab=body')}>Izomtérkép megnyitása</button>
         <div className="flex gap-2">
           <button className="btn-ghost flex-1" onClick={() => setMe(null)}>Másik tag vagyok</button>
@@ -89,7 +92,7 @@ function PushCard({ memberId }: { memberId: string }) {
   useEffect(() => { currentSubscription().then((s) => setOn(Boolean(s))).catch(() => setOn(false)) }, [])
 
   if (!pushConfigured) return null
-  let text = 'Értesítést kapsz, ha valaki edzeni hív, vagy válaszol a meghívásodra.'
+  let text = 'Értesítést kapsz meghívásokról, emlékeztetőkről, a csapat edzéseiről és rekordjairól, a sörszámlálóról és hetente egy összefoglalót. Lent egyenként kikapcsolhatod őket.'
   if (!pushSupported()) text = isIosBrowser()
     ? 'iPhone-on az értesítésekhez tedd ki az appot a kezdőképernyőre (Safari: Megosztás → Főképernyőhöz adás), és onnan nyisd meg. iOS 16.4 vagy újabb kell.'
     : 'Ez a böngésző nem támogatja az értesítéseket.'
@@ -118,6 +121,73 @@ function PushCard({ memberId }: { memberId: string }) {
       </div>
       <p className="text-sm text-zinc-400">{text}</p>
       {msg && <p className={`text-sm ${busy ? 'text-zinc-300' : on ? 'text-accent' : 'text-red-400'}`}>{msg}</p>}
+      <NotifyPrefs />
+    </div>
+  )
+}
+
+/** Melyik értesítést kéri a tag (minden eszközére érvényes). */
+function NotifyPrefs() {
+  const { me, reloadMembers } = useApp()
+  const [prefs, setPrefs] = useState<Partial<Record<NotifyKind, boolean>>>(me!.notify_prefs ?? {})
+  const [err, setErr] = useState<string | null>(null)
+  async function flip(k: NotifyKind) {
+    const next = { ...prefs, [k]: prefs[k] === false }
+    setPrefs(next)
+    setErr(null)
+    try {
+      await saveNotifyPrefs(me!.id, next)
+      void reloadMembers()
+    } catch (e) {
+      setPrefs(prefs)
+      setErr((e as Error).message)
+    }
+  }
+  return (
+    <div className="space-y-1 border-t border-line pt-3">
+      <div className="label pb-1">Miről kérsz értesítést?</div>
+      {NOTIFY_KINDS.map(({ kind, label, hint }) => {
+        const on = prefs[kind] !== false
+        return (
+          <button key={kind} className="flex w-full items-center gap-3 py-1.5 text-left" onClick={() => flip(kind)} role="switch" aria-checked={on}>
+            <span className="min-w-0 flex-1"><span className="block text-sm">{label}</span><span className="block text-xs text-zinc-500">{hint}</span></span>
+            <span className={`relative h-6 w-10 shrink-0 rounded-full transition ${on ? 'bg-accent' : 'bg-zinc-700'}`}>
+              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-black transition-all ${on ? 'left-[18px]' : 'left-0.5'}`} />
+            </span>
+          </button>
+        )
+      })}
+      {err && <p className="text-sm text-red-400">{err}</p>}
+    </div>
+  )
+}
+
+/** Adatmentés: CSV a saját vagy a csapat edzéseiről, és teljes JSON-mentés. */
+function BackupCard() {
+  const { me, memberById, exerciseById } = useApp()
+  const [busy, setBusy] = useState<string | null>(null)
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  async function run(key: string, fn: () => Promise<string>) {
+    setBusy(key)
+    setMsg(null)
+    try { setMsg({ ok: true, text: await fn() }) } catch (e) { setMsg({ ok: false, text: (e as Error).message }) } finally { setBusy(null) }
+  }
+  return (
+    <div className="card space-y-3">
+      <div className="flex items-center gap-3"><Download size={20} className="text-accent" /><div className="flex-1 font-semibold">Adatmentés</div></div>
+      <p className="text-sm text-zinc-400">Letöltheted az edzéseket táblázatként (Excel, Google Táblázatok), sorozatonként egy sorral. A teljes mentés minden adatot tartalmaz.</p>
+      <div className="grid grid-cols-2 gap-2">
+        <button className="btn-secondary py-2.5 text-sm" disabled={!!busy} onClick={() => run('me', async () => `Kész: ${await exportCsv({ memberId: me!.id, memberName: me!.name }, memberById, exerciseById)} sorozat.`)}>
+          {busy === 'me' ? 'Készül…' : 'Saját edzéseim (CSV)'}
+        </button>
+        <button className="btn-secondary py-2.5 text-sm" disabled={!!busy} onClick={() => run('all', async () => `Kész: ${await exportCsv({}, memberById, exerciseById)} sorozat.`)}>
+          {busy === 'all' ? 'Készül…' : 'Az egész csapat (CSV)'}
+        </button>
+      </div>
+      <button className="btn-ghost w-full text-sm" disabled={!!busy} onClick={() => run('json', async () => { await exportJson(); return 'Kész: teljes mentés letöltve.' })}>
+        <FileJson size={16} /> {busy === 'json' ? 'Készül…' : 'Teljes mentés (JSON)'}
+      </button>
+      {msg && <p className={`text-sm ${msg.ok ? 'text-accent' : 'text-red-400'}`}>{msg.text}</p>}
     </div>
   )
 }

@@ -17,6 +17,7 @@ import TemplateEdit from './pages/TemplateEdit'
 import ExerciseDetail from './pages/ExerciseDetail'
 const Stats = lazyRetry(() => import('./pages/Stats'))
 import Profile from './pages/Profile'
+import { BeerPage } from './components/Beer'
 
 export default function App() {
   const [code, setCode] = useState(getGroupCode())
@@ -109,6 +110,7 @@ function Gate() {
           <Route path="/exercises/:id" element={<ExerciseDetail />} />
           <Route path="/stats" element={<Suspense fallback={<p className="p-6 text-zinc-500">Betöltés…</p>}><Stats /></Suspense>} />
           <Route path="/profile" element={<Profile />} />
+          <Route path="/beer" element={<BeerPage />} />
         </Routes>
         </RouteErrors>
       </div>

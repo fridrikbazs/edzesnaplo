@@ -2,34 +2,15 @@
 // - reggel 7-kor: „Ma edzésnap” (heti terv napja és/vagy elfogadott közös edzés)
 // - kezdés előtt kb. 1 órával: „1 óra múlva edzés” (ha van időpont)
 // Minden emlékeztető egyszer megy ki (reminder_log).
-import { checkCode, configured, rest, restJson, sendPush } from './_lib.js'
+// Ugyanez a futás intézi a csapat-eseményeket is (_events.js): edzés vége + rekordok,
+// sörszámláló, esti figyelmeztetés, heti összefoglaló.
+import { checkCode, dbConfigured, rest, restJson, sendPush } from './_lib.js'
+import { claim, hhmm, local, runEvents } from './_events.js'
 
-const TZ = 'Europe/Budapest'
 const MORNING = 7 * 60
 const MORNING_UNTIL = 11 * 60 // ha később indul a rendszer, ne küldjön „reggeli” üzenetet délután
 const BEFORE = 60
 const WINDOW = 30 // a 10 perces időzítés csúszására
-
-/** Budapesti dátum (YYYY-MM-DD), a hét napja (1 = hétfő) és a nap perce. */
-function local(d) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {
-    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23',
-  }).formatToParts(d).map((x) => [x.type, x.value]))
-  const wd = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(p.weekday) + 1
-  return { date: `${p.year}-${p.month}-${p.day}`, wd, min: Number(p.hour) * 60 + Number(p.minute) }
-}
-const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
-
-/** Egyszer: ha a kulcs már szerepel a naplóban, false. */
-async function claim(code, key) {
-  const r = await rest('reminder_log?on_conflict=key', code, {
-    method: 'POST',
-    headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
-    body: JSON.stringify({ key }),
-  })
-  if (!r.ok) throw new Error(`reminder_log: ${r.status} ${await r.text()}`)
-  return (await r.json()).length > 0
-}
 
 export async function buildEvents(code, now = new Date()) {
   const today = local(now)
@@ -82,7 +63,8 @@ function describe(e, me, name) {
 }
 
 export default async function handler(req, res) {
-  if (!configured()) return res.status(503).json({ error: 'A push nincs beállítva (VAPID kulcsok hiányoznak).' })
+  // push nélkül is lefut (a sörszámláló akkor is számol), csak értesítés nem megy ki
+  if (!dbConfigured()) return res.status(503).json({ error: 'A Supabase nincs beállítva.' })
   const code = req.headers['x-group-code'] || ''
   if (!(await checkCode(code))) return res.status(401).json({ error: 'Hibás csoportkód' })
 
@@ -98,6 +80,7 @@ export default async function handler(req, res) {
       if (today.min >= MORNING && today.min < MORNING_UNTIL && list.some((e) => e.min == null || e.min > today.min)
         && await claim(code, `am|${member}|${today.date}`)) {
         const sent = await sendPush(code, [member], {
+          kind: 'reminder',
           title: 'Ma edzésnap!',
           body: list.map((e) => describe(e, member, name)).join(' • '),
         })
@@ -110,16 +93,18 @@ export default async function handler(req, res) {
         if (left > BEFORE || left <= BEFORE - WINDOW) continue
         if (!(await claim(code, `pre|${member}|${e.key}|${today.date}`))) continue
         const sent = await sendPush(code, [member], {
+          kind: 'reminder',
           title: left >= 55 ? '1 óra múlva edzés' : `${left} perc múlva edzés`,
           body: describe(e, member, name),
         })
         out.push({ member, kind: 'before', key: e.key, sent })
       }
     }
+    const errors = await runEvents(code, now, today, out)
     // régi naplósorok takarítása (reggel egyszer)
     if (today.min >= MORNING && today.min < MORNING + 10)
       await rest(`reminder_log?sent_at=lt.${new Date(now.getTime() - 14 * 864e5).toISOString()}`, code, { method: 'DELETE' })
-    return res.status(200).json({ at: `${today.date} ${hhmm(today.min)}`, sent: out })
+    return res.status(200).json({ at: `${today.date} ${hhmm(today.min)}`, sent: out, ...(errors.length ? { errors } : {}) })
   } catch (e) {
     return res.status(500).json({ error: String(e.message || e) })
   }

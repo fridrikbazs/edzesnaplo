@@ -33,7 +33,7 @@ export default function History() {
         {err && <p className="text-red-400">{err}</p>}
         {!list && !err && <p className="text-zinc-500">Betöltés…</p>}
         {list?.length === 0 && <p className="text-zinc-500">Nincs még edzés.</p>}
-        {list?.map((s) => <SessionCard key={s.id} s={s} social={get(s.id)} onLike={(liked) => toggle(s.id, liked)} />)}
+        {list?.map((s) => <SessionCard key={s.id} s={s} social={get(s.id)} onLike={(liked) => toggle(s.id, liked, s, me!.name)} />)}
         {list && list.length >= limit && (
           <button className="btn-secondary w-full" onClick={() => setLimit(limit + 30)}>Továbbiak</button>
         )}

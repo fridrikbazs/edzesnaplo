@@ -1,5 +1,6 @@
 /** Push értesítések: feliratkozás a telefonon, és küldés a Vercel /api/push függvényén át. */
 import { getGroupCode, db } from './supabase'
+import type { NotifyKind } from './types'
 
 const PUBLIC_KEY = import.meta.env.VITE_VAPID_PUBLIC_KEY as string | undefined
 
@@ -66,16 +67,37 @@ export async function disablePush(): Promise<void> {
   await sub.unsubscribe()
 }
 
-/** Értesítés küldése tagoknak. Csendben nem csinál semmit, ha nincs beállítva. */
-export async function notify(to: string[], title: string, body: string, url = '/') {
+/**
+ * Értesítés küldése tagoknak. Csendben nem csinál semmit, ha nincs beállítva.
+ * A kind szerint a szerver kihagyja azokat, akik az adott típust kikapcsolták.
+ */
+export async function notify(to: string[], title: string, body: string, url = '/', kind: NotifyKind = 'invite') {
   if (!to.length) return
   try {
     await fetch('/api/push', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-group-code': getGroupCode() ?? '' },
-      body: JSON.stringify({ to, title, body, url }),
+      body: JSON.stringify({ to, title, body, url, kind }),
     })
   } catch {
     // az értesítés nem kritikus: a meghívás az appban akkor is látszik
+  }
+}
+
+export const NOTIFY_KINDS: { kind: NotifyKind; label: string; hint: string }[] = [
+  { kind: 'invite', label: 'Edzésmeghívások', hint: 'meghívás, válasz, új időpont' },
+  { kind: 'reminder', label: 'Emlékeztetők', hint: 'reggel 7-kor, kezdés előtt 1 órával, este ha elmaradt' },
+  { kind: 'activity', label: 'Csapattársak edzései', hint: 'ki mikor végzett, új rekordok' },
+  { kind: 'social', label: 'Lájk és komment', hint: 'reakciók a saját edzéseidre' },
+  { kind: 'beer', label: 'Sörszámláló', hint: 'ki tartozik körrel, ki fizette ki' },
+  { kind: 'weekly', label: 'Heti összefoglaló', hint: 'hétfő reggel a múlt hét számai' },
+]
+
+/** Értesítési beállítás mentése (a tag összes eszközére érvényes). */
+export async function saveNotifyPrefs(memberId: string, prefs: Partial<Record<NotifyKind, boolean>>) {
+  const { error } = await db().from('members').update({ notify_prefs: prefs }).eq('id', memberId)
+  if (error) {
+    if (/notify_prefs|schema cache|column/i.test(error.message)) throw new Error('Ehhez futtasd le a 009_beer_notify.sql-t a Supabase-ben.')
+    throw new Error(error.message)
   }
 }
