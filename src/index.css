@@ -11,7 +11,7 @@
 }
 
 @layer base {
-  html { color-scheme: dark; -webkit-tap-highlight-color: transparent; background: #000; }
+  html { color-scheme: dark only; -webkit-tap-highlight-color: transparent; background: #000; }
   body {
     @apply bg-ink text-zinc-100 antialiased;
     font-feature-settings: "cv11", "ss01";
@@ -36,4 +36,10 @@
   .chip-on { @apply rounded-full border border-accent/60 bg-accent/10 px-3 py-1 text-sm whitespace-nowrap text-accent transition; }
   .label { @apply text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-500; }
   .icon-btn { @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-zinc-500 transition active:bg-white/5; }
+}
+
+/* A Samsung Internet sötét módja kihagyja azokat az oldalakat, amelyek maguk kezelik a sötét témát;
+   ez a blokk jelzi neki, hogy az app eleve sötét, ne fordítsa át / sötétítse a színeket. */
+@media (prefers-color-scheme: dark) {
+  html { color-scheme: dark only; }
 }
