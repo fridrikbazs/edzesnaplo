@@ -1,3 +1,5 @@
+import { confirmDialog } from '../components/Dialogs'
+import { goBack } from '../components/Header'
 import { ArrowLeftRight, ChevronDown, ChevronUp, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -124,8 +126,8 @@ export default function TemplateEdit() {
   })
 
   const removeTemplate = () => run(async () => {
-    if (!t!.id) return nav(-1)
-    if (!confirm('Törlöd a sablont? A vele végzett edzések megmaradnak.')) return
+    if (!t!.id) return goBack(nav)
+    if (!(await confirmDialog('Törlöd a sablont?', { body: 'A vele végzett edzések megmaradnak.', ok: 'Törlés', danger: true }))) return
     must(await db().from('templates').delete().eq('id', t!.id))
     nav('/templates', { replace: true })
   })

@@ -1,3 +1,4 @@
+import { confirmDialog } from '../components/Dialogs'
 import {
   CalendarDays, CalendarRange, ChevronLeft, ChevronRight, CircleCheck, ClipboardList, Copy, Dumbbell, List, Pencil, Play, Plus, Sparkles, Trash2, X,
 } from 'lucide-react'
@@ -128,7 +129,7 @@ function WeekPlan() {
   })
 
   const removePlan = () => run(async () => {
-    if (!confirm(`Törlöd ezt a tervet (${plan!.name})? A sablonok és az edzéseid megmaradnak.`)) return
+    if (!(await confirmDialog(`Törlöd ezt a tervet (${plan!.name})?`, { body: 'A sablonok és az edzéseid megmaradnak.', ok: 'Törlés', danger: true }))) return
     must(await db().from('plans').delete().eq('id', plan!.id))
     // ha az aktívat töröltük, a legutóbbi másik lesz az aktív
     const rest = plans!.filter((p) => p.id !== plan!.id)

@@ -1,3 +1,4 @@
+import { confirmDialog, useBackToClose } from './Dialogs'
 import { BellRing, CalendarClock, Check, Clock, Send, UserPlus, Users, X } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { createInvites, deleteInvite, fetchInvites, updateInvite } from '../lib/api'
@@ -52,6 +53,7 @@ export function InviteSheet({ title: initialTitle, templateId, date, time: initi
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  useBackToClose(onClose)
 
   async function send() {
     const [h, m] = time.split(':').map(Number)
@@ -155,7 +157,7 @@ export function InvitesCard({ refreshKey = 0, onInvite }: { refreshKey?: number;
     void notify([i.to_member], `${me!.name}: a javasolt időpont nem jó`, `${i.title}`)
   })
   const cancel = (i: Invite) => act(async () => {
-    if (!confirm('Visszavonod a meghívást?')) return
+    if (!(await confirmDialog('Visszavonod a meghívást?', { ok: 'Visszavonás', danger: true }))) return
     await deleteInvite(i.id)
     if (i.status !== 'declined') void notify([i.to_member], `${me!.name} visszavonta a meghívást`, `${when(i.starts_at)} – ${i.title}`)
   })
@@ -257,6 +259,7 @@ export function InvitesCard({ refreshKey = 0, onInvite }: { refreshKey?: number;
 
 function ProposeSheet({ invite, onClose, onDone }: { invite: Invite; onClose: () => void; onDone: (at: Date) => void }) {
   const [value, setValue] = useState(toLocalInput(new Date(Date.parse(invite.starts_at) + 3600e3)))
+  useBackToClose(onClose)
   return (
     <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/70" onClick={onClose}>
       <div className="mx-auto w-full max-w-xl space-y-3 rounded-t-3xl border-t border-line-2 bg-panel p-4" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 16px)' }} onClick={(e) => e.stopPropagation()}>

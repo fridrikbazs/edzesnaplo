@@ -156,7 +156,7 @@ export function personalRecords(sessions: SessionFull[], memberId: string, exByI
 }
 
 /** Hány egymást követő héten volt legalább egy edzés (az aktuális vagy előző héttől visszafelé). */
-export function weekStreak(sessions: SessionFull[], memberId: string, now = new Date()): number {
+export function weekStreak(sessions: Pick<SessionFull, 'member_id' | 'started_at'>[], memberId: string, now = new Date()): number {
   const weeks = new Set(sessions.filter((s) => s.member_id === memberId).map((s) => weekKey(s.started_at)))
   const d = new Date(now)
   if (!weeks.has(weekKey(d))) d.setDate(d.getDate() - 7)

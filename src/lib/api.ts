@@ -15,11 +15,45 @@ export async function fetchSessionFull(id: string): Promise<SessionFull | null> 
   return data ? sortFull(data) : null
 }
 
-export async function fetchFinishedSessions(opts: { memberId?: string; limit?: number } = {}): Promise<SessionFull[]> {
-  let q = db().from('sessions').select(FULL).not('finished_at', 'is', null)
-  if (opts.memberId) q = q.eq('member_id', opts.memberId)
-  const data = must(await q.order('started_at', { ascending: false }).limit(opts.limit ?? 30)) as SessionFull[]
-  return data.map(sortFull)
+/**
+ * Befejezett edzések, a legújabbal kezdve. A Supabase egy kérésre legfeljebb 1000 sort ad,
+ * ezért nagyobb limitnél 1000-esével lapozunk. signal: időkorláthoz / megszakításhoz.
+ */
+export async function fetchFinishedSessions(opts: { memberId?: string; limit?: number; signal?: AbortSignal } = {}): Promise<SessionFull[]> {
+  const limit = opts.limit ?? 30
+  const PAGE = 1000
+  const out: SessionFull[] = []
+  for (let from = 0; from < limit; from += PAGE) {
+    const to = Math.min(limit, from + PAGE) - 1
+    let q = db().from('sessions').select(FULL).not('finished_at', 'is', null)
+    if (opts.memberId) q = q.eq('member_id', opts.memberId)
+    q = q.order('started_at', { ascending: false }).order('id').range(from, to)
+    if (opts.signal) q = q.abortSignal(opts.signal)
+    const page = must(await q) as SessionFull[]
+    out.push(...page)
+    if (page.length < to - from + 1) break
+  }
+  return out.map(sortFull)
+}
+
+/** Befejezett edzések dátuma tagonként az utóbbi ~1 évből (a Főoldal sorozat-számlálójához, kis lekérdezés). */
+export async function fetchSessionDates(): Promise<{ member_id: string; started_at: string }[]> {
+  const since = new Date(Date.now() - 400 * 864e5).toISOString()
+  const out: { member_id: string; started_at: string }[] = []
+  for (let from = 0; from < 10000; from += 1000) {
+    const page = must(await db().from('sessions').select('member_id, started_at').not('finished_at', 'is', null).gte('started_at', since)
+      .order('started_at', { ascending: false }).order('id').range(from, from + 999)) as { member_id: string; started_at: string }[]
+    out.push(...page)
+    if (page.length < 1000) break
+  }
+  return out
+}
+
+/** Futó edzések most (élő „edz most” jelzéshez): az utolsó 4 órában indított, még be nem fejezett edzések. */
+export async function fetchLiveSessions(): Promise<{ id: string; member_id: string; name: string; started_at: string }[]> {
+  const since = new Date(Date.now() - 4 * 3600_000).toISOString()
+  return must(await db().from('sessions').select('id, member_id, name, started_at').is('finished_at', null).gte('started_at', since)
+    .order('started_at', { ascending: false }))
 }
 
 export async function fetchActiveSession(memberId: string) {

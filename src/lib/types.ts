@@ -10,6 +10,8 @@ export interface Member {
   body_weight_kg: number | null
   /** értesítési beállítások (009 SQL); hiányzó kulcs = bekapcsolva */
   notify_prefs?: Partial<Record<NotifyKind, boolean>> | null
+  /** heti futó km cél (010 SQL) */
+  weekly_km_goal?: number | null
 }
 
 export type NotifyKind = 'invite' | 'reminder' | 'social' | 'activity' | 'beer' | 'weekly'

@@ -1,3 +1,4 @@
+import { useBackToClose } from './Dialogs'
 import { Plus, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { EQUIPMENT_ORDER, GROUPS, groupOf, howTo, targetsOf } from '../lib/anatomy'
@@ -28,6 +29,7 @@ export default function ExercisePicker({ onPick, onClose }: { onPick: (e: Exerci
   const [group, setGroup] = useState<string | null>(null)
   const [equip, setEquip] = useState<string[]>([])
   const [preview, setPreview] = useState<Exercise | null>(null)
+  useBackToClose(onClose)
 
   const withGroup = useMemo(() => exercises.map((e) => ({ e, g: groupOf(e), hl: targetsOf(e) })), [exercises])
   const groups = GROUPS.filter((g) => withGroup.some((x) => x.g === g.id))
@@ -97,6 +99,7 @@ export default function ExercisePicker({ onPick, onClose }: { onPick: (e: Exerci
 
 /** Bemutató ablak: stilizált alak a célizmokkal, rövid leírás, hozzáadás gomb. */
 export function ExercisePreview({ ex, onAdd, onClose, addLabel = 'Hozzáadás' }: { ex: Exercise; onAdd?: () => void; onClose: () => void; addLabel?: string }) {
+  useBackToClose(onClose)
   const hl = targetsOf(ex)
   const pattern = patternsOf(ex.name)[0]
   const text = howTo(ex)

@@ -1,5 +1,6 @@
-import { ArrowLeftRight, Check, EllipsisVertical, History as HistoryIcon, Timer, Trash2, Trophy, X } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { ArrowLeftRight, Check, ChevronDown, ChevronUp, EllipsisVertical, History as HistoryIcon, Timer, Trash2, Trophy, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { choose, confirmDialog, toast as showToast } from '../components/Dialogs'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import ExercisePicker from '../components/ExercisePicker'
 import Header from '../components/Header'
@@ -11,7 +12,7 @@ import { fetchHistory, recordsBroken, withSession, type History } from '../lib/r
 import { useApp } from '../lib/store'
 import type { Exercise, Rating, WorkoutSet } from '../lib/types'
 import {
-  addExercise, addSet, applyValues, discardLocal, pendingAutoSets, rateExercise, fillFromPrevious, finishLocal, loadDraft, removeExercise, removeSet,
+  addExercise, addSet, applyValues, discardLocal, pendingAutoSets, rateExercise, fillFromPrevious, finishLocal, loadDraft, moveExercise, removeExercise, removeSet,
   swapExercise, updateSet, useDraft, type DraftExercise, type DraftSet,
   propagateValues,
 } from '../lib/workout'
@@ -32,7 +33,7 @@ export default function Workout() {
 
   useEffect(() => {
     loadDraft(id!)
-      .then((d) => setStatus(!d ? 'missing' : d.finished_at ? 'finished' : 'ok'))
+      .then((d) => setStatus(!d ? 'missing' : d.finished_at && !d.editing ? 'finished' : 'ok'))
       .catch((e) => { setErr(`Nem sikerült betölteni (nincs net?): ${e.message}`); setStatus('missing') })
     fetchHistory(me!.id).then(setHist).catch(() => setHist({ prev: {}, bests: {} }))
   }, [id, me])
@@ -60,24 +61,48 @@ export default function Workout() {
 
   if (err) return <p className="p-6 text-red-400">{err}</p>
   if (status === 'loading') return <p className="p-6 text-zinc-500">Betöltés…</p>
-  if (status === 'finished' || (s && (s.finished_at || s.member_id !== me!.id))) return <Navigate to={`/session/${id}`} replace />
+  if (status === 'finished' || (s && ((s.finished_at && !s.editing) || s.member_id !== me!.id))) return <Navigate to={`/session/${id}`} replace />
   if (!s) return <p className="p-6 text-zinc-500">Ez az edzés nem létezik.</p>
+
+  const editing = Boolean(s.editing)
 
   async function finish() {
     ;(document.activeElement as HTMLElement | null)?.blur()
     await new Promise((r) => setTimeout(r, 50)) // a blur-mentés lefusson
+    if (editing) {
+      if (finishLocal(s!.id, true)) {
+        showToast('Javítás elmentve.', { tone: 'ok' })
+        nav(`/session/${s!.id}`, { replace: true })
+      } else if (await confirmDialog('Egy sorozat sem maradt az edzésben', { body: 'Törlöd az egész edzést?', ok: 'Edzés törlése', danger: true })) {
+        discardLocal(s!.id)
+        nav('/', { replace: true })
+      }
+      return
+    }
     const auto = pendingAutoSets(s!.id)
-    const includeAuto = auto > 0 && confirm(`${auto} sorozat ki van töltve (ajánlás / legutóbbi érték), de nincs kipipálva. Ezeket is elvégezted?\n\nOK: mentjük őket is · Mégse: kimaradnak`)
+    const all = s!.session_exercises.flatMap((se) => se.sets)
+    // kipipált vagy kézzel beírt sorozatok: ezek mindenképp mentődnek
+    const done = all.filter((x) => x.done || (!x.auto && (x.reps != null || x.distance_m != null || x.duration_s != null))).length
+    let includeAuto = false
+    if (auto > 0) {
+      const v = await choose('Edzés befejezése', [
+        { value: 'all', label: `Mindet mentem (${done + auto} sorozat)`, tone: 'primary' },
+        ...(done > 0 ? [{ value: 'done', label: `Ajánlottak nélkül (${done})`, tone: 'plain' as const }] : []),
+        { value: 'back', label: 'Vissza az edzéshez', tone: 'plain' },
+      ], `${auto} sorozat ki van töltve (ajánlás / előző érték), de nincs kipipálva. Ezeket is elvégezted?`)
+      if (v === 'back' || v === null) return
+      includeAuto = v === 'all'
+    } else if (!(await confirmDialog('Befejezed az edzést?', { body: `${done} sorozat · ${fmtDuration(elapsed)}`, ok: 'Befejezés', cancel: 'Vissza az edzéshez' }))) return
     if (finishLocal(s!.id, includeAuto)) {
       stopRest()
       nav(`/session/${s!.id}`, { replace: true })
       return
     }
-    if (confirm('Egy sorozatba sincs beírva érték. Elveted az edzést?')) discard(true)
+    if (await confirmDialog('Egy sorozatba sincs beírva érték', { body: 'Elveted az edzést?', ok: 'Edzés elvetése', danger: true })) discard(true)
   }
 
-  function discard(skipConfirm = false) {
-    if (!skipConfirm && !confirm('Biztosan elveted ezt az edzést? Minden rögzített sorozat törlődik.')) return
+  async function discard(skipConfirm = false) {
+    if (!skipConfirm && !(await confirmDialog('Elveted ezt az edzést?', { body: 'Minden rögzített sorozat törlődik.', ok: 'Edzés elvetése', danger: true }))) return
     stopRest()
     discardLocal(s!.id)
     nav('/', { replace: true })
@@ -95,12 +120,14 @@ export default function Workout() {
     <>
       <Header
         back
-        title={<span>{s.name} <span className="ml-2 inline-flex items-center gap-1 align-middle text-sm font-normal text-zinc-400 tabular"><Timer size={14} />{fmtDuration(elapsed)}</span></span>}
+        title={editing
+          ? <span>Javítás: {s.name}</span>
+          : <span>{s.name} <span className="ml-2 inline-flex items-center gap-1 align-middle text-sm font-normal text-zinc-400 tabular"><Timer size={14} />{fmtDuration(elapsed)}</span></span>}
         right={
           <div className="relative flex items-center gap-1">
-            <button className="btn px-3 py-2" onClick={finish}>Kész</button>
-            <button className="icon-btn text-zinc-300" onClick={() => setMenu(!menu)} aria-label="Továbbiak"><EllipsisVertical size={20} /></button>
-            {menu && (
+            <button className="btn px-3 py-2" onClick={finish}>{editing ? 'Mentés' : 'Kész'}</button>
+            {!editing && <button className="ml-2 icon-btn text-zinc-300" onClick={() => setMenu(!menu)} aria-label="Továbbiak"><EllipsisVertical size={20} /></button>}
+            {menu && !editing && (
               <div className="absolute right-0 top-11 z-20 w-56 rounded-xl border border-line-2 bg-panel-2 p-1 shadow-xl" onClick={() => setMenu(false)}>
                 <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-red-400 active:bg-red-500/10" onClick={() => discard()}><Trash2 size={16} /> Edzés elvetése</button>
               </div>
@@ -109,7 +136,8 @@ export default function Workout() {
         }
       />
       <div className="space-y-3 p-3 pb-32">
-        {s.session_exercises.map((se) => {
+        {editing && <p className="text-sm text-zinc-400">A befejezett edzést javítod: írd át az értékeket, törölj vagy adj hozzá sorozatot, majd nyomd meg a Mentés gombot.</p>}
+        {s.session_exercises.map((se, i) => {
           const ex = exerciseById(se.exercise_id)
           if (!ex) return null
           return (
@@ -122,13 +150,17 @@ export default function Workout() {
               lastRating={hist?.rating?.[se.exercise_id] ?? null}
               best={hist?.bests[se.exercise_id]}
               onSwap={() => setSwapping(se)}
-              onError={setErr}
+              onError={(m) => showToast(m, { tone: 'error' })}
               onRecord={setToast}
+              onMove={(dir) => moveExercise(s.id, se.id, dir)}
+              canUp={i > 0}
+              canDown={i < s.session_exercises.length - 1}
+              showWarmupTip={i === 0}
             />
           )
         })}
         <button className="btn-secondary w-full" onClick={() => setPicking({})}>+ Gyakorlat hozzáadása</button>
-        <button className="btn w-full" onClick={finish}><Check size={18} strokeWidth={2.5} /> Edzés befejezése</button>
+        <button className="btn w-full" onClick={finish}><Check size={18} strokeWidth={2.5} /> {editing ? 'Javítás mentése' : 'Edzés befejezése'}</button>
       </div>
       {toast && (
         <div className="fixed inset-x-0 top-16 z-30 mx-auto max-w-xl px-3" role="status">
@@ -162,7 +194,9 @@ function useNow() {
   return now
 }
 
-function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onError, onRecord }: {
+const WARMUP_TIP = 'edzesnaplo.tip.warmup'
+
+function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onError, onRecord, onMove, canUp, canDown, showWarmupTip }: {
   sessionId: string
   se: DraftExercise
   ex: Exercise
@@ -172,10 +206,15 @@ function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onEr
   onSwap: () => void
   onError: (msg: string) => void
   onRecord: (msg: string) => void
+  onMove: (dir: -1 | 1) => void
+  canUp: boolean
+  canDown: boolean
+  showWarmupTip: boolean
 }) {
+  const [tip, setTip] = useState(() => showWarmupTip && !localStorage.getItem(WARMUP_TIP))
   function remove() {
-    if (!confirm(`Törlöd: ${ex.name}?`)) return
-    removeExercise(sessionId, se.id)
+    const undo = removeExercise(sessionId, se.id)
+    if (undo) showToast(`${ex.name} törölve.`, { action: { label: 'Visszavonás', run: undo } })
   }
   const canFill = prev.length > 0 && se.sets.some((x) => !x.done)
   const target = se.target
@@ -210,7 +249,9 @@ function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onEr
             <p className="text-xs text-zinc-500">Cél: {[target.kg && `${target.kg} kg`, target.reps && `${target.reps} ism.`].filter(Boolean).join(' × ')}</p>
           )}
         </div>
-        <div className="flex shrink-0">
+        <div className="flex shrink-0 items-center">
+          {canUp && <button className="icon-btn text-zinc-500" onClick={() => onMove(-1)} aria-label="Feljebb"><ChevronUp size={18} /></button>}
+          {canDown && <button className="icon-btn text-zinc-500" onClick={() => onMove(1)} aria-label="Lejjebb"><ChevronDown size={18} /></button>}
           <button className="icon-btn" onClick={remove} aria-label="Gyakorlat törlése"><X size={18} /></button>
         </div>
       </div>
@@ -242,6 +283,12 @@ function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onEr
           />
         ))}
       </div>
+      {tip && (
+        <p className="flex items-start gap-2 rounded-xl bg-white/5 px-3 py-2 text-xs text-zinc-400">
+          <span className="flex-1">Tipp: a sorozat számára koppintva bemelegítőnek jelölöd (B). A bemelegítő nem számít a rekordokba.</span>
+          <button className="text-accent" onClick={() => { localStorage.setItem(WARMUP_TIP, '1'); setTip(false) }}>Értem</button>
+        </p>
+      )}
       <button className="btn-ghost w-full text-emerald-400" onClick={() => addSet(sessionId, se.id)}>+ Sorozat</button>
       {ex.tracking_type !== 'distance_time' && (
         <div className="flex items-center gap-2 border-t border-line pt-2">
@@ -275,11 +322,13 @@ function SetRow({ sessionId, ex, set, index, hint, records, onDone, onError }: {
   const [km, setKm] = useState(set.distance_m == null ? '' : String(Number(set.distance_m) / 1000))
   const [time, setTime] = useState(set.duration_s == null ? '' : fmtDuration(set.duration_s))
 
-  // külső változás (pl. „Mint legutóbb”) után frissítjük a mezőket
-  useEffect(() => setReps(num(set.reps)), [set.reps])
-  useEffect(() => setKg(num(set.weight_kg)), [set.weight_kg])
-  useEffect(() => setKm(set.distance_m == null ? '' : String(Number(set.distance_m) / 1000)), [set.distance_m])
-  useEffect(() => setTime(set.duration_s == null ? '' : fmtDuration(set.duration_s)), [set.duration_s])
+  // külső változás (pl. „Mint legutóbb”) után frissítjük a mezőket; ha a mező már ezt az értéket
+  // jelenti (pl. épp „12,” van begépelve), nem írjuk felül, hogy gépelés közben ne ugráljon
+  const same = (v: string, n: number | null | undefined) => parseNum(v) === (n == null ? null : Number(n))
+  useEffect(() => setReps((v) => (same(v, set.reps) ? v : num(set.reps))), [set.reps])
+  useEffect(() => setKg((v) => (same(v, set.weight_kg) ? v : num(set.weight_kg))), [set.weight_kg])
+  useEffect(() => setKm((v) => (same(v, set.distance_m == null ? null : Number(set.distance_m) / 1000) ? v : set.distance_m == null ? '' : String(Number(set.distance_m) / 1000))), [set.distance_m])
+  useEffect(() => setTime((v) => (parseDuration(v) === (set.duration_s ?? null) ? v : set.duration_s == null ? '' : fmtDuration(set.duration_s))), [set.duration_s])
 
   const hints = useMemo(() => ({
     reps: num(hint?.reps),
@@ -315,6 +364,15 @@ function SetRow({ sessionId, ex, set, index, hint, records, onDone, onError }: {
     onDone({ ...set, ...p, done: true })
   }
 
+  // gépelés közben is mentünk (kis késleltetéssel), hogy a telefon lezárásakor se vesszen el a beírt érték
+  const latest = useRef<() => void>(() => {})
+  const first = useRef(true)
+  useEffect(() => {
+    if (first.current) { first.current = false; return }
+    const t = setTimeout(() => latest.current(), 700)
+    return () => clearTimeout(t)
+  }, [reps, kg, km, time])
+
   function blur() {
     const p = values(false)
     const changed = (Object.keys(p) as (keyof WorkoutSet)[]).some((k) => (p[k] ?? null) !== (set[k] == null ? null : Number(set[k])))
@@ -323,6 +381,8 @@ function SetRow({ sessionId, ex, set, index, hint, records, onDone, onError }: {
       propagateValues(sessionId, set.id)
     }
   }
+
+  latest.current = blur
 
   const field = (value: string, setter: (v: string) => void, placeholder: string, label: string, mode: 'decimal' | 'numeric' | 'text' = 'decimal') => (
     <label className="flex min-w-0 flex-1 items-center gap-1">
@@ -356,7 +416,14 @@ function SetRow({ sessionId, ex, set, index, hint, records, onDone, onError }: {
         onClick={toggleDone}
         aria-label="Sorozat kész"
       ><Check size={18} strokeWidth={2.5} className="mx-auto" /></button>
-      <button className="flex w-6 shrink-0 justify-center text-zinc-600" onClick={() => removeSet(sessionId, set.id)} aria-label="Sorozat törlése"><X size={16} /></button>
+      <button
+        className="ml-1 flex h-10 w-7 shrink-0 items-center justify-center text-zinc-600"
+        onClick={() => {
+          const undo = removeSet(sessionId, set.id)
+          if (undo) showToast(`${index + 1}. sorozat törölve.`, { action: { label: 'Visszavonás', run: undo } })
+        }}
+        aria-label="Sorozat törlése"
+      ><X size={16} /></button>
     </div>
   )
 }

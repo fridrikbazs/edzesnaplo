@@ -1,11 +1,15 @@
 import { ChartNoAxesCombined, Check, PersonStanding, Trophy } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { BadgesCard } from '../components/Badges'
 import BodyMap, { LevelLegend } from '../components/BodyMap'
+import { RunCard } from '../components/Running'
 import { CategoryBars, WeeklyBars, WeeklyLines } from '../components/Charts'
 import Header from '../components/Header'
 import RecordsWall from '../components/RecordsWall'
 import { fetchFinishedSessions, fetchPlan } from '../lib/api'
+import { idbGet, idbSet } from '../lib/idb'
+import { allDrafts } from '../lib/workout'
 import { GRADE_LABEL, summarizeWeek } from '../lib/weekly'
 import { startOfWeek } from './Feed'
 import { fmtDate, fmtKg } from '../lib/format'
@@ -16,6 +20,14 @@ import {
 import { analyzeMember, LEVELS, MUSCLES, profileComplete, STANDARDS, type MuscleId } from '../lib/strength'
 import { useApp } from '../lib/store'
 import type { SessionFull } from '../lib/types'
+
+const CACHE_KEY = 'stats.sessions'
+
+/** A még fel nem töltött, de már befejezett saját edzések is számítsanak. */
+function withLocal(list: SessionFull[]): SessionFull[] {
+  const local = allDrafts().filter((d) => d.finished_at && !(d as { editing?: boolean }).editing && !list.some((s) => s.id === d.id))
+  return local.length ? [...local, ...list].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at)) : list
+}
 
 const PERIODS = [
   { weeks: 4, label: '4 hét' },
@@ -29,19 +41,44 @@ export default function Stats() {
   const tab = params.get('tab') === 'body' ? 'body' : params.get('tab') === 'records' ? 'records' : 'charts'
   const [sessions, setSessions] = useState<SessionFull[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
-
+  const [refreshing, setRefreshing] = useState(false)
   const [attempt, setAttempt] = useState(0)
+
+  // 1) azonnal a telefonon tárolt legutóbbi példány (net nélkül is), 2) a háttérben friss adat
+  useEffect(() => {
+    let alive = true
+    idbGet<SessionFull[]>(CACHE_KEY).then((c) => { if (alive && c) setSessions((cur) => cur ?? withLocal(c)) })
+    return () => { alive = false }
+  }, [])
 
   useEffect(() => {
     let alive = true
     setErr(null)
-    // egy automatikus újrapróbálkozás: az ingyenes Supabase az első kérésre néha lassan / hibával válaszol
-    const get = () => fetchFinishedSessions({ limit: 3000 })
+    setRefreshing(true)
+    // időkorlát: telefonon a háttérből visszatérve az első kérés néha „beragad”, ilyenkor újrakérjük
+    const get = () => {
+      const ctrl = new AbortController()
+      const t = setTimeout(() => ctrl.abort(), 15000)
+      return fetchFinishedSessions({ limit: 5000, signal: ctrl.signal }).finally(() => clearTimeout(t))
+    }
     get().catch(() => new Promise((r) => setTimeout(r, 1500)).then(get))
-      .then((s) => alive && setSessions(s))
-      .catch((e) => alive && setErr(e.message))
+      .then((s) => {
+        void idbSet(CACHE_KEY, s)
+        if (alive) setSessions(withLocal(s))
+      })
+      .catch((e: Error) => alive && setErr(e.name === 'AbortError' ? 'időtúllépés (gyenge a net?)' : e.message))
+      .finally(() => alive && setRefreshing(false))
     return () => { alive = false }
   }, [attempt])
+
+  // ha hibával maradt, és az app újra előtérbe kerül vagy visszajön a net, magától újrapróbálja
+  useEffect(() => {
+    if (!err) return
+    const retry = () => { if (document.visibilityState === 'visible') setAttempt((a) => a + 1) }
+    document.addEventListener('visibilitychange', retry)
+    window.addEventListener('online', retry)
+    return () => { document.removeEventListener('visibilitychange', retry); window.removeEventListener('online', retry) }
+  }, [err])
 
   return (
     <>
@@ -51,12 +88,13 @@ export default function Stats() {
         <button className={`${tab === 'body' ? 'chip-on' : 'chip'} flex items-center justify-center gap-2 py-2`} onClick={() => setParams({ tab: 'body' }, { replace: true })}><PersonStanding size={16} strokeWidth={1.75} /> Izomtérkép</button>
         <button className={`${tab === 'records' ? 'chip-on' : 'chip'} flex items-center justify-center gap-2 py-2`} onClick={() => setParams({ tab: 'records' }, { replace: true })}><Trophy size={16} strokeWidth={1.75} /> Rekordok</button>
       </div>
-      {err && !sessions && (
-        <div className="space-y-2 p-3">
-          <p className="text-red-400">Nem sikerült betölteni: {err}</p>
-          <button className="btn-secondary" onClick={() => setAttempt(attempt + 1)}>Újra</button>
+      {err && (
+        <div className="flex items-center gap-2 p-3 pb-0 text-sm">
+          <p className="flex-1 text-amber-300">{sessions ? 'Nem sikerült frissíteni, a legutóbbi adatot látod.' : `Nem sikerült betölteni: ${err}`}</p>
+          <button className="btn-secondary px-3 py-1.5 text-sm" onClick={() => setAttempt(attempt + 1)}>Újra</button>
         </div>
       )}
+      {!err && refreshing && sessions && <p className="px-3 pt-2 text-xs text-zinc-500">Frissítés…</p>}
       {!sessions && !err && <p className="p-3 text-zinc-500">Betöltés…</p>}
       {sessions && (tab === 'charts' ? <Charts sessions={sessions} /> : tab === 'records' ? <RecordsWall sessions={sessions} /> : <Body sessions={sessions} />)}
     </>
@@ -158,6 +196,7 @@ function Charts({ sessions }: { sessions: SessionFull[] }) {
   return (
     <div className="space-y-3 p-3">
       <WeekCard sessions={sessions} />
+      <BadgesCard sessions={sessions} />
       <div className="space-y-2">
         <div className="flex gap-2 overflow-x-auto">
           {PERIODS.map((p) => (
@@ -244,6 +283,8 @@ function Charts({ sessions }: { sessions: SessionFull[] }) {
           <CategoryBars data={muscleData} members={shown} categoryKey="muscle" unit="sorozat" />
         ) : <p className="text-sm text-zinc-500">Nincs adat az időszakban.</p>}
       </Card>
+
+      <RunCard sessions={sessions} periodStart={weeks[0]} />
 
       {anyKm && (
         <Card title="Futás hetente">
@@ -383,10 +424,11 @@ function Body({ sessions }: { sessions: SessionFull[] }) {
 }
 
 function LevelChip({ level }: { level: number }) {
-  const l = LEVELS[Math.min(4, Math.max(0, level))]
+  const i = Math.min(4, Math.max(0, level))
+  const l = LEVELS[i]
   return (
     <span className="flex items-center gap-1 rounded-full border border-line-2 px-2 py-0.5 text-xs">
-      <span className="h-2 w-2 rounded-full" style={{ background: l.color }} />{l.name}
+      <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full text-[9px] font-bold text-black" style={{ background: l.color }}>{i + 1}</span>{l.name}
     </span>
   )
 }

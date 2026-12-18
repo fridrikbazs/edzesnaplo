@@ -1,3 +1,4 @@
+import { confirmDialog } from '../components/Dialogs'
 import { useNavigate } from 'react-router-dom'
 import { fetchActiveSession } from './api'
 import { useApp } from './store'
@@ -28,7 +29,7 @@ export function useStartWorkout() {
   const nav = useNavigate()
   return async (opts: { template?: TemplateWithExercises; exercise?: Exercise; repeat?: SessionFull } = {}) => {
     const active = await findActive(me!.id)
-    if (active && !confirm(`Van egy befejezetlen edzésed (${active.name}). Mégis újat indítasz?`)) {
+    if (active && !(await confirmDialog(`Van egy befejezetlen edzésed (${active.name})`, { body: 'Mégis újat indítasz? A befejezetlen edzés megmarad, később folytathatod.', ok: 'Új edzés indítása', cancel: 'A befejezetlent folytatom' }))) {
       nav(`/workout/${active.id}`)
       return
     }

@@ -1,3 +1,4 @@
+import { confirmDialog, toast } from './Dialogs'
 import { Beer, Check, ChevronRight, RotateCcw, ShieldCheck } from 'lucide-react'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -77,7 +78,7 @@ export function BeerPage() {
       if (status === 'excused') void notify(members.map((m) => m.id).filter((id) => id !== me!.id), 'Sörszámláló', `${me!.name} felmentést adott: ${who}, ${fmtWeekRange(d.week_start)} heti kör.`, '/#/beer', 'beer')
       reload()
     } catch (e) {
-      alert((e as Error).message)
+      toast((e as Error).message, { tone: 'error' })
     } finally {
       setBusy(null)
     }
@@ -145,7 +146,7 @@ export function BeerPage() {
                       {d.status === 'open' ? (
                         <div className="flex gap-2">
                           <button className="chip flex items-center gap-1" disabled={busy === d.id} onClick={() => settle(d, 'paid')}><Check size={14} /> Kifizette</button>
-                          <button className="chip flex items-center gap-1" disabled={busy === d.id} onClick={() => confirm(`Felmentés a kör alól: ${m?.name} (pl. beteg volt). Rendben?`) && settle(d, 'excused')}><ShieldCheck size={14} /> Felmentés</button>
+                          <button className="chip flex items-center gap-1" disabled={busy === d.id} onClick={async () => { if (await confirmDialog(`Felmentés a kör alól: ${m?.name}`, { body: 'Például ha beteg volt. A kör ezzel elmarad.', ok: 'Felmentés' })) void settle(d, 'excused') }}><ShieldCheck size={14} /> Felmentés</button>
                         </div>
                       ) : (
                         <div className="flex items-center gap-2 text-xs text-zinc-500">

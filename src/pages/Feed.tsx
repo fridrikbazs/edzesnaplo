@@ -1,12 +1,15 @@
-import { CalendarCheck, CircleCheck, CircleUserRound, Heart, MessageCircle, Play, UserPlus } from 'lucide-react'
+import { CalendarCheck, CircleCheck, CircleUserRound, Flame, Footprints, Heart, MessageCircle, Play, UserPlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BeerCard } from '../components/Beer'
 import Header from '../components/Header'
 import { InviteSheet, InvitesCard } from '../components/Invites'
 import SessionCard, { sessionStats } from '../components/SessionCard'
-import { fetchActivity, fetchFinishedSessions, fetchPlan, fetchTemplates, type Activity, type PlanFull, type TemplateFull } from '../lib/api'
-import { withCache } from '../lib/cache'
+import { fetchActivity, fetchFinishedSessions, fetchLiveSessions, fetchPlan, fetchSessionDates, fetchTemplates, type Activity, type PlanFull, type TemplateFull } from '../lib/api'
+import { confirmDialog, toast } from '../components/Dialogs'
+import { GoalBar, QuickRunSheet } from '../components/Running'
+import { weekStreak } from '../lib/stats'
+import { readCache, withCache } from '../lib/cache'
 import { fmtDateTime, fmtKm } from '../lib/format'
 import { hasPendingFor } from '../lib/outbox'
 import { todayWeekday, WEEKDAYS } from '../lib/planner'
@@ -14,7 +17,7 @@ import { useSocial } from '../lib/social'
 import { findActive, useStartWorkout } from '../lib/start'
 import { useApp } from '../lib/store'
 import type { SessionFull } from '../lib/types'
-import { allDrafts } from '../lib/workout'
+import { allDrafts, discardLocal, finishStale, getDraft } from '../lib/workout'
 
 export function startOfWeek(d = new Date()) {
   const x = new Date(d)
@@ -32,17 +35,21 @@ export default function Feed() {
   const [err, setErr] = useState<string | null>(null)
   const [invite, setInvite] = useState<InviteDraft | null>(null)
   const [invKey, setInvKey] = useState(0)
+  const [dates, setDates] = useState<{ member_id: string; started_at: string }[]>(() => readCache('dates') ?? [])
+  const [logging, setLogging] = useState(false)
+  const [reload, setReload] = useState(0)
 
   useEffect(() => {
     withCache('feed', () => fetchFinishedSessions({ limit: 40 }))
       .then((list) => {
         // a még fel nem töltött, de már befejezett saját edzések is látszódjanak
-        const local = allDrafts().filter((d) => d.finished_at && !list.some((s) => s.id === d.id))
+        const local = allDrafts().filter((d) => d.finished_at && !d.editing && !list.some((s) => s.id === d.id))
         setSessions([...local, ...list].sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at)))
       })
       .catch((e) => setErr(e.message))
     findActive(me!.id).then(setActive)
-  }, [me])
+    withCache('dates', fetchSessionDates).then(setDates).catch(() => {})
+  }, [me, reload])
 
   const { get, toggle } = useSocial((sessions ?? []).slice(0, 20).map((s) => s.id), me!.id)
 
@@ -65,11 +72,17 @@ export default function Feed() {
         right={<Link to="/profile" className="icon-btn text-zinc-300" aria-label="Profil"><CircleUserRound size={24} strokeWidth={1.5} /></Link>}
       />
       <div className="space-y-5 p-3">
-        {active && (
-          <Link to={`/workout/${active.id}`} className="btn w-full"><Play size={18} strokeWidth={2} /> Folyamatban: {active.name}</Link>
-        )}
+        {active && <ActiveCard active={active} onChange={() => { setActive(null); setReload((k) => k + 1) }} />}
+
+        <LiveCard />
 
         {!active && <TodayCard sessions={sessions ?? []} onInvite={setInvite} />}
+
+        <button className="card flex w-full items-center gap-3 py-3 text-left active:bg-white/5" onClick={() => setLogging(true)}>
+          <Footprints size={20} className="shrink-0 text-accent" strokeWidth={1.75} />
+          <span className="flex-1 text-sm"><span className="font-semibold">Futás rögzítése</span><span className="block text-zinc-500">Utólag, GPS nélkül: táv + idő</span></span>
+        </button>
+        {logging && <QuickRunSheet onClose={() => setLogging(false)} onSaved={() => setReload((k) => k + 1)} />}
 
         <InvitesCard refreshKey={invKey} onInvite={() => setInvite({})} />
         {invite && <InviteSheet {...invite} onClose={() => setInvite(null)} onSent={() => setInvKey((k) => k + 1)} />}
@@ -81,15 +94,22 @@ export default function Feed() {
         <section>
           <h2 className="label mb-2">Ezen a héten</h2>
           <div className="grid grid-cols-2 gap-2">
-            {week.map(({ m, count, vol, km }) => (
-              <div key={m.id} className="card p-3" style={{ borderLeft: `4px solid ${m.color}` }}>
-                <div className="font-semibold">{m.name}</div>
+            {week.map(({ m, count, vol, km }) => {
+              const streak = weekStreak([...dates, ...(sessions ?? [])], m.id)
+              return (
+              <div key={m.id} className="card space-y-1 p-3" style={{ borderLeft: `4px solid ${m.color}` }}>
+                <div className="flex items-center gap-1 font-semibold">
+                  <span className="flex-1 truncate">{m.name}</span>
+                  {streak > 0 && <span className="flex items-center gap-0.5 text-xs font-medium text-amber-400" title={`${streak} hét egymás után`}><Flame size={14} />{streak}</span>}
+                </div>
                 <div className="text-2xl font-bold">{count} <span className="text-sm font-normal text-zinc-400">edzés</span></div>
                 <div className="text-xs text-zinc-400">
                   {Math.round(vol).toLocaleString('hu-HU')} kg{km > 0 && ` · ${fmtKm(km)}`}
                 </div>
+                {Number(m.weekly_km_goal) > 0 && <GoalBar doneM={km} goalKm={Number(m.weekly_km_goal)} color={m.color} />}
               </div>
-            ))}
+              )
+            })}
           </div>
         </section>
 
@@ -104,6 +124,72 @@ export default function Feed() {
         </section>
       </div>
     </>
+  )
+}
+
+/** Folyamatban lévő saját edzés; ha órák óta nyitva maradt, rákérdez: lezárja vagy elveti. */
+function ActiveCard({ active, onChange }: { active: { id: string; name: string }; onChange: () => void }) {
+  const draft = getDraft(active.id)
+  const started = draft ? Date.parse(draft.started_at) : null
+  const mins = started ? Math.round((Date.now() - started) / 60000) : null
+  const stale = mins != null && mins > 6 * 60
+  if (!stale)
+    return (
+      <Link to={`/workout/${active.id}`} className="btn w-full">
+        <Play size={18} strokeWidth={2} /> Folyamatban: {active.name}{mins != null && <span className="font-normal opacity-70"> · {mins < 60 ? `${mins} perce` : `${Math.floor(mins / 60)} órája`}</span>}
+      </Link>
+    )
+  return (
+    <section className="card space-y-3 border-amber-400/40">
+      <div>
+        <div className="font-semibold">Nyitva maradt egy edzésed: {active.name}</div>
+        <div className="text-sm text-zinc-400">Kezdés: {fmtDateTime(draft!.started_at)}. Lezárod a rögzített sorozatokkal, vagy elveted?</div>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        <button className="btn px-2 text-sm" onClick={async () => {
+          if (finishStale(active.id)) { toast('Edzés lezárva.', { tone: 'ok' }); onChange() }
+          else if (await confirmDialog('Ebben az edzésben nincs rögzített sorozat', { body: 'Elveted?', ok: 'Elvetés', danger: true })) { discardLocal(active.id); onChange() }
+        }}>Lezárás</button>
+        <Link to={`/workout/${active.id}`} className="btn-secondary px-2 text-sm">Folytatás</Link>
+        <button className="btn-ghost px-2 text-sm text-red-400" onClick={async () => {
+          if (await confirmDialog('Elveted ezt az edzést?', { body: 'Minden rögzített sorozat törlődik.', ok: 'Elvetés', danger: true })) { discardLocal(active.id); onChange() }
+        }}>Elvetés</button>
+      </div>
+    </section>
+  )
+}
+
+/** Élő jelzés: ki edz épp most (az utóbbi 4 órában indított, még nem befejezett edzések). */
+function LiveCard() {
+  const { me, memberById } = useApp()
+  const [live, setLive] = useState<{ id: string; member_id: string; name: string; started_at: string }[]>([])
+  useEffect(() => {
+    let alive = true
+    const load = () => fetchLiveSessions().then((l) => alive && setLive(l.filter((x) => x.member_id !== me!.id))).catch(() => {})
+    load()
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load() }, 60_000)
+    const onVis = () => { if (document.visibilityState === 'visible') load() }
+    document.addEventListener('visibilitychange', onVis)
+    return () => { alive = false; clearInterval(t); document.removeEventListener('visibilitychange', onVis) }
+  }, [me])
+  // tagonként csak a legutóbbi
+  const byMember = [...new Map(live.map((x) => [x.member_id, x])).values()]
+  if (!byMember.length) return null
+  return (
+    <section className="card space-y-2">
+      <span className="label flex items-center gap-2"><span className="h-2 w-2 animate-pulse rounded-full bg-accent" /> Most edz</span>
+      {byMember.map((x) => {
+        const m = memberById(x.member_id)
+        const mins = Math.max(0, Math.round((Date.now() - Date.parse(x.started_at)) / 60000))
+        return (
+          <div key={x.id} className="flex items-center gap-2 text-sm">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: m?.color }} />
+            <b className="font-semibold">{m?.name}</b>
+            <span className="truncate text-zinc-400">{x.name} · {mins < 60 ? `${mins} perce` : `${Math.floor(mins / 60)} ó ${mins % 60} p`}</span>
+          </div>
+        )
+      })}
+    </section>
   )
 }
 

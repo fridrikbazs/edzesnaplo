@@ -1,3 +1,6 @@
+import { useBackToClose } from './Dialogs'
+import { QuickRunSheet } from './Running'
+import { useNavigate } from 'react-router-dom'
 import { CalendarCheck, ClipboardList, Footprints, History, Plus } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
@@ -13,10 +16,13 @@ import type { SessionFull } from '../lib/types'
 export default function StartSheet({ onClose }: { onClose: () => void }) {
   const { me, exercises, exerciseById } = useApp()
   const start = useStartWorkout()
+  const nav = useNavigate()
   const [templates, setTemplates] = useState<TemplateFull[]>([])
   const [plan, setPlan] = useState<PlanFull | null>(null)
   const [last, setLast] = useState<SessionFull | null>(null)
   const [busy, setBusy] = useState(false)
+  const [quickRun, setQuickRun] = useState(false)
+  useBackToClose(onClose)
 
   useEffect(() => {
     fetchTemplates().then(setTemplates).catch(() => {})
@@ -51,7 +57,8 @@ export default function StartSheet({ onClose }: { onClose: () => void }) {
           )}
           <div className="grid grid-cols-2 gap-2">
             <Option icon={<Plus size={20} />} title="Üres edzés" disabled={busy} onClick={() => go({})} />
-            {run && <Option icon={<Footprints size={20} />} title="Futás" disabled={busy} onClick={() => go({ exercise: run })} />}
+            {run && <Option icon={<Footprints size={20} />} title="Futás most" sub="Elindítod, a végén beírod a távot és az időt" disabled={busy} onClick={() => go({ exercise: run })} />}
+            <Option icon={<Footprints size={20} />} title="Futás utólag rögzítése" sub="GPS nélkül: táv + idő, a tempót kiszámoljuk" disabled={busy} onClick={() => setQuickRun(true)} />
           </div>
           {last && (
             <Option
@@ -77,6 +84,7 @@ export default function StartSheet({ onClose }: { onClose: () => void }) {
           </>
         )}
         <Link to="/plan" className="btn-ghost mt-3 w-full" onClick={onClose}>Sablonok és heti terv kezelése</Link>
+        {quickRun && <QuickRunSheet onClose={() => setQuickRun(false)} onSaved={(id) => { setQuickRun(false); setTimeout(() => { nav(`/session/${id}`, { replace: true }); onClose() }, 450) }} />}
       </div>
     </div>
   )

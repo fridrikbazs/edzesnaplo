@@ -37,6 +37,7 @@ const PM: Partial<Record<PatternId, { p: H[]; s?: H[] }>> = {
   scap: { p: ['back'], s: ['shoulders'] },
   full_body: { p: ['quads', 'glutes', 'shoulders'], s: ['back', 'hamstrings', 'triceps'] },
   cardio: { p: ['quads', 'calves'], s: ['hamstrings', 'glutes'] },
+  carry: { p: ['forearms', 'shoulders'], s: ['abs', 'back'] },
 }
 
 const BY_MUSCLE: Record<string, { p: H[]; s?: H[] }> = {

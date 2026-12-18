@@ -1,4 +1,4 @@
-import { Bell, BellOff, Download, FileJson } from 'lucide-react'
+import { Bell, BellOff, Download, FileJson, Footprints } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Header from '../components/Header'
@@ -19,16 +19,20 @@ export default function Profile() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
-  async function save() {
+  // minden mező magától mentődik (mezőből kilépéskor), így Mentés gomb nélkül sem vész el semmi
+  async function save(over: { sex?: 'male' | 'female' | '' } = {}) {
+    const by = parseNum(birthYear)
+    const next = { sex: (over.sex ?? sex) || null, birth_year: by ? Math.round(by) : null, height_cm: parseNum(height), body_weight_kg: parseNum(weight) }
+    const cur = { sex: me!.sex ?? null, birth_year: me!.birth_year ?? null, height_cm: me!.height_cm == null ? null : Number(me!.height_cm), body_weight_kg: me!.body_weight_kg == null ? null : Number(me!.body_weight_kg) }
+    if (JSON.stringify(next) === JSON.stringify(cur)) return
     setBusy(true)
     setMsg(null)
     try {
-      const by = parseNum(birthYear)
       must(await db().from('members').update({
-        sex: sex || null,
-        birth_year: by ? Math.round(by) : null,
-        height_cm: parseNum(height),
-        body_weight_kg: parseNum(weight),
+        sex: next.sex,
+        birth_year: next.birth_year,
+        height_cm: next.height_cm,
+        body_weight_kg: next.body_weight_kg,
       }).eq('id', me!.id))
       await reloadMembers()
       setMsg({ ok: true, text: 'Elmentve.' })
@@ -53,25 +57,25 @@ export default function Profile() {
           <div>
             <span className="label mb-1 block">Nem</span>
             <div className="grid grid-cols-2 gap-2">
-              <button className={sex === 'male' ? 'chip-on py-2' : 'chip py-2'} onClick={() => setSex('male')}>Férfi</button>
-              <button className={sex === 'female' ? 'chip-on py-2' : 'chip py-2'} onClick={() => setSex('female')}>Nő</button>
+              <button className={sex === 'male' ? 'chip-on py-2' : 'chip py-2'} onClick={() => { setSex('male'); void save({ sex: 'male' }) }}>Férfi</button>
+              <button className={sex === 'female' ? 'chip-on py-2' : 'chip py-2'} onClick={() => { setSex('female'); void save({ sex: 'female' }) }}>Nő</button>
             </div>
           </div>
           <div className="grid grid-cols-3 gap-2">
             <label className="space-y-1"><span className="label block">Testsúly (kg)</span>
-              <input className="w-full" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="80" />
+              <input className="w-full" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} onBlur={() => void save()} placeholder="80" />
             </label>
             <label className="space-y-1"><span className="label block">Magasság (cm)</span>
-              <input className="w-full" inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} placeholder="180" />
+              <input className="w-full" inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} onBlur={() => void save()} placeholder="180" />
             </label>
             <label className="space-y-1"><span className="label block">Születési év</span>
-              <input className="w-full" inputMode="numeric" value={birthYear} onChange={(e) => setBirthYear(e.target.value)} placeholder="1995" />
+              <input className="w-full" inputMode="numeric" value={birthYear} onChange={(e) => setBirthYear(e.target.value)} onBlur={() => void save()} placeholder="1995" />
             </label>
           </div>
           {bmi && <p className="text-sm text-zinc-400">BMI: {bmi.toFixed(1)}</p>}
-          {msg && <p className={msg.ok ? 'text-emerald-400' : 'text-red-400'}>{msg.text}</p>}
-          <button className="btn w-full" disabled={busy} onClick={save}>Mentés</button>
+          <p className={`text-sm ${msg ? (msg.ok ? 'text-emerald-400' : 'text-red-400') : 'text-zinc-500'}`}>{busy ? 'Mentés…' : msg ? msg.text : 'A változások automatikusan mentődnek.'}</p>
         </div>
+        <RunGoalCard />
         <PushCard memberId={me!.id} />
         <BackupCard />
         <button className="btn-secondary w-full" onClick={() => nav('/stats?tab=body')}>Izomtérkép megnyitása</button>
@@ -188,6 +192,36 @@ function BackupCard() {
         <FileJson size={16} /> {busy === 'json' ? 'Készül…' : 'Teljes mentés (JSON)'}
       </button>
       {msg && <p className={`text-sm ${msg.ok ? 'text-accent' : 'text-red-400'}`}>{msg.text}</p>}
+    </div>
+  )
+}
+
+/** Heti futó km cél (a Főoldalon és a Statisztikán haladás-csík mutatja). */
+function RunGoalCard() {
+  const { me, reloadMembers } = useApp()
+  const [goal, setGoal] = useState(me!.weekly_km_goal ? String(Number(me!.weekly_km_goal)) : '')
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  async function save() {
+    const v = parseNum(goal)
+    if ((v ?? null) === (me!.weekly_km_goal == null ? null : Number(me!.weekly_km_goal))) return
+    if (v != null && (v <= 0 || v > 500)) return setMsg({ ok: false, text: '0 és 500 km közötti értéket adj meg.' })
+    try {
+      must(await db().from('members').update({ weekly_km_goal: v }).eq('id', me!.id))
+      await reloadMembers()
+      setMsg({ ok: true, text: v ? 'Elmentve.' : 'Cél törölve.' })
+    } catch (e) {
+      const t = (e as Error).message
+      setMsg({ ok: false, text: t.includes('weekly_km_goal') ? 'Ehhez először le kell futtatni a 010-es SQL frissítést a Supabase-ben.' : t })
+    }
+  }
+  return (
+    <div className="card space-y-2">
+      <div className="flex items-center gap-2 font-semibold"><Footprints size={18} className="text-accent" /> Heti futó cél</div>
+      <label className="flex items-center gap-2">
+        <input className="w-24" inputMode="decimal" placeholder="pl. 15" value={goal} onChange={(e) => setGoal(e.target.value)} onBlur={() => void save()} />
+        <span className="text-sm text-zinc-400">km / hét</span>
+      </label>
+      <p className={`text-sm ${msg ? (msg.ok ? 'text-emerald-400' : 'text-red-400') : 'text-zinc-500'}`}>{msg ? msg.text : 'Üresen hagyva nincs cél. A többiek is látják a haladásodat.'}</p>
     </div>
   )
 }

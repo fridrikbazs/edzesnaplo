@@ -29,9 +29,9 @@ export const MUSCLES: Record<MuscleId, string> = {
 
 export const LEVELS = [
   { name: 'Kezdő', color: '#22c55e' },
-  { name: 'Átlagos', color: '#eab308' },
-  { name: 'Haladó', color: '#f97316' },
-  { name: 'Profi', color: '#ef4444' },
+  { name: 'Átlagos', color: '#facc15' },
+  { name: 'Haladó', color: '#fb923c' },
+  { name: 'Profi', color: '#dc2626' },
   { name: 'Elit', color: '#a855f7' },
 ] as const
 
