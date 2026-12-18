@@ -61,6 +61,13 @@ export function recommend(ex: Exercise, base: WorkoutSet[], rating: Rating | nul
       const r = top.reps ?? 0
       if (!w || !r) return { sets: withWarm(values(top)), note: 'Mint legutóbb' }
       const step = weightStep(ex, w)
+      // segítő gépen a súly segítség: könnyűnél kevesebb, nehéznél több kell
+      if (/segítő|assisted/i.test(`${ex.name} ${ex.name_en ?? ''}`)) {
+        const w2 = rating === 'easy' ? Math.max(0, w - step) : rating === 'hard' ? w + step : w
+        const r2 = rating === 'ok' ? r + 1 : r
+        const note = rating === 'easy' ? `Könnyű volt: −${step.toLocaleString('hu-HU')} kg segítség` : rating === 'hard' ? `Nehéz volt: +${step.toLocaleString('hu-HU')} kg segítség` : 'Megfelelő volt: +1 ismétlés'
+        return { sets: withWarm({ reps: r2, weight_kg: round(w2), distance_m: null, duration_s: null, is_warmup: false }), note }
+      }
       const cur = e1(w, r)
       let w2 = w
       let r2 = r

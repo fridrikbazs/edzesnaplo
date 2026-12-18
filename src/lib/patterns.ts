@@ -16,14 +16,15 @@ export interface Pattern {
 export const PATTERNS = {
   squat: { label: 'Guggolás jellegű', group: 'legs', compound: true, names: [
     'Guggolás (rúd)', 'Hack guggolás gépen', 'Lábtolás gépen', 'Guggolás Smith-gépen', 'Pendulum guggolás',
-    'Belt squat', 'Front guggolás', 'Serleg guggolás (goblet)', 'Szumó guggolás kézisúlyzóval', 'Pisztolyguggolás'] },
+    'Belt squat', 'Front guggolás', 'Serleg guggolás (goblet)', 'Szumó guggolás kézisúlyzóval', 'Pisztolyguggolás',
+    'Guggolás saját testsúllyal', 'Ugró guggolás'] },
   hinge: { label: 'Csípő-hajlítás (felhúzás)', group: 'legs', compound: true, names: [
     'Román felhúzás', 'Felhúzás', 'Trap bar felhúzás', 'Román felhúzás kézisúlyzóval', 'Nyújtott lábú felhúzás',
     'Szumó felhúzás', 'Good morning', 'Kettlebell lendítés', 'Kábeles pull-through', 'Egylábas román felhúzás', 'Rack pull'] },
   lunge: { label: 'Egylábas', group: 'legs', compound: true, names: [
-    'Bolgár guggolás', 'Kitörés kézisúlyzóval', 'Sétáló kitörés', 'Hátrafelé kitörés', 'Kitörés rúddal', 'Fellépés padra'] },
+    'Bolgár guggolás', 'Kitörés kézisúlyzóval', 'Sétáló kitörés', 'Hátrafelé kitörés', 'Kitörés rúddal', 'Fellépés padra', 'Oldalkitörés'] },
   quad_iso: { label: 'Combfeszítő', group: 'legs', compound: false, names: [
-    'Lábnyújtás gépen', 'Serleg guggolás (goblet)', 'Hack guggolás gépen'] },
+    'Lábnyújtás gépen', 'Serleg guggolás (goblet)', 'Hack guggolás gépen', 'Sissy guggolás', 'Falnál ülés (wall sit)'] },
   ham_curl: { label: 'Combhajlító', group: 'legs', compound: false, names: [
     'Lábhajlítás gépen', 'Ülő lábhajlítás gépen', 'Álló egylábas lábhajlítás', 'Nordic hamstring', 'Román felhúzás kézisúlyzóval'] },
   glute: { label: 'Farizom', group: 'glutes', compound: false, names: [
@@ -31,52 +32,63 @@ export const PATTERNS = {
     'Combtávolító gép', 'Kábeles pull-through'] },
   adductor: { label: 'Combközelítő', group: 'legs', compound: false, names: ['Combközelítő gép', 'Szumó guggolás kézisúlyzóval'] },
   calf: { label: 'Vádli', group: 'legs', compound: false, names: [
-    'Vádliemelés gépen', 'Ülő vádliemelés gépen', 'Vádliemelés lábtoló gépen', 'Vádliemelés Smith-gépen'] },
+    'Vádliemelés gépen', 'Ülő vádliemelés gépen', 'Vádliemelés lábtoló gépen', 'Vádliemelés Smith-gépen',
+    'Egylábas vádliemelés kézisúlyzóval', 'Vádliemelés saját testsúllyal'] },
   h_push: { label: 'Vízszintes nyomás', group: 'chest', compound: true, names: [
     'Fekvenyomás', 'Fekvenyomás kézisúlyzóval', 'Mellgép (chest press)', 'Hammer Strength mellnyomás', 'Fekvenyomás Smith-gépen',
-    'Kábeles mellnyomás', 'Negatív fekvenyomás', 'Fekvőtámasz'] },
+    'Kábeles mellnyomás', 'Negatív fekvenyomás', 'Fekvőtámasz', 'Lábemelt fekvőtámasz', 'Ferde fekvőtámasz (kéz magasan)', 'Térdelő fekvőtámasz'] },
   incline_push: { label: 'Ferde nyomás', group: 'chest', compound: true, names: [
     'Ferde nyomás kézisúlyzóval', 'Ferde fekvenyomás', 'Ferde mellgép', 'Ferde fekvenyomás Smith-gépen', 'Landmine nyomás'] },
   chest_fly: { label: 'Tárogatás', group: 'chest', compound: false, names: [
     'Tárogatás gépen (pec deck)', 'Kábeles tárogatás', 'Tárogatás kézisúlyzóval', 'Alsó csigás tárogatás',
     'Felső csigás tárogatás', 'Ferde tárogatás kézisúlyzóval'] },
   dip: { label: 'Tolódzkodás', group: 'chest', compound: true, names: [
-    'Tolódzkodás', 'Tolódzkodó gép', 'Padon tolódzkodás', 'Svéd fekvőtámasz (szűk)'] },
+    'Tolódzkodás', 'Tolódzkodó gép', 'Segített tolódzkodás gépen', 'Padon tolódzkodás', 'Svéd fekvőtámasz (szűk)'] },
   v_push: { label: 'Vállból nyomás', group: 'shoulders', compound: true, names: [
     'Vállból nyomás kézisúlyzóval', 'Vállnyomó gép', 'Vállból nyomás rúddal', 'Arnold-nyomás', 'Ülő vállnyomás rúddal',
-    'Vállnyomás Smith-gépen', 'Landmine nyomás', 'Kézenállás fekvőtámasz'] },
+    'Vállnyomás Smith-gépen', 'Landmine nyomás', 'Pike fekvőtámasz', 'Kézenállás fekvőtámasz'] },
   lateral: { label: 'Oldalemelés', group: 'shoulders', compound: false, names: [
     'Oldalemelés', 'Oldalemelés csigán', 'Oldalemelő gép', 'Állig húzás'] },
   rear_delt: { label: 'Hátsó váll', group: 'shoulders', compound: false, names: [
-    'Face pull', 'Fordított tárogatás gépen', 'Döntött törzsű oldalemelés', 'Hátsó váll keresztező csigán'] },
+    'Face pull', 'Fordított tárogatás gépen', 'Döntött törzsű oldalemelés', 'Hátsó váll keresztező csigán',
+    'Gumiszalag széthúzás', 'Y-T-W emelés', 'Külső rotáció csigán'] },
   front_raise: { label: 'Előreemelés', group: 'shoulders', compound: false, names: ['Előreemelés kézisúlyzóval', 'Előreemelés csigán'] },
   v_pull: { label: 'Függőleges húzás', group: 'back', compound: true, names: [
     'Lehúzás csigán', 'Húzódzkodás', 'Húzódzkodás segítő gépen', 'Állúhúzás (fordított fogás)', 'Lehúzás szűk fogással',
-    'Lehúzás fordított fogással', 'Egykaros lehúzás csigán'] },
+    'Lehúzás fordított fogással', 'Egykaros lehúzás csigán', 'Gumiszalagos húzódzkodás', 'Segített húzódzkodás (társ / lábtámasz)', 'Negatív húzódzkodás'] },
   h_pull: { label: 'Evezés', group: 'back', compound: true, names: [
     'Ülő evezés csigán', 'Döntött törzsű evezés rúddal', 'Egykezes evezés kézisúlyzóval', 'Mellkastámaszos evezés gépen',
     'Evezés gépen', 'T-rúd evezés', 'Pendlay evezés', 'Egykaros evezés csigán', 'Evezés Smith-gépen', 'Ausztrál húzódzkodás'] },
+  scap: { label: 'Lapocka, hát stabilitás', group: 'back', compound: false, names: [
+    'Lapockahúzás függésben', 'Aktív függés (lapocka behúzva)', 'Superman', 'Hiperextenzió', 'Face pull'] },
   lat_iso: { label: 'Széles hát (izolált)', group: 'back', compound: false, names: ['Nyújtott karú lehúzás csigán', 'Pullover kézisúlyzóval'] },
   shrug: { label: 'Csuklyás', group: 'back', compound: false, names: ['Vállvonogatás kézisúlyzóval', 'Vállvonogatás rúddal', 'Farmer séta'] },
   biceps: { label: 'Bicepsz', group: 'arms', compound: false, names: [
     'Bicepsz hajlítás kézisúlyzóval', 'EZ-rudas bicepsz hajlítás', 'Bicepsz hajlítás rúddal', 'Kalapács bicepsz', 'Bicepsz hajlítás csigán',
     'Scott-padon hajlítás', 'Scott-gép (bicepszgép)', 'Ferde padon bicepsz hajlítás', 'Bayesian bicepsz csigán',
-    'Kötél kalapács csigán', 'Koncentrált bicepsz', 'Fordított fogású hajlítás'] },
+    'Kötél kalapács csigán', 'Koncentrált bicepsz', 'Fordított fogású hajlítás', 'Zottman bicepsz'] },
   triceps: { label: 'Tricepsz', group: 'arms', compound: false, names: [
     'Tricepsz letolás csigán', 'Tricepsz letolás kötéllel', 'Francia nyomás', 'Tricepszgép', 'Szűk fogású fekvenyomás',
-    'Egykaros tricepsz letolás', 'Tricepsz kinyújtás (kickback)', 'Padon tolódzkodás', 'Svéd fekvőtámasz (szűk)'] },
-  forearm: { label: 'Alkar', group: 'arms', compound: false, names: ['Csuklóhajlítás', 'Fordított fogású hajlítás', 'Farmer séta'] },
+    'Egykaros tricepsz letolás', 'Tricepsz kinyújtás (kickback)', 'Padon tolódzkodás', 'Svéd fekvőtámasz (szűk)', 'Gyémánt fekvőtámasz'] },
+  forearm: { label: 'Alkar', group: 'arms', compound: false, names: [
+    'Csuklóhajlítás', 'Csuklóhajlítás kézisúlyzóval', 'Fordított csuklóhajlítás', 'Csuklóhajlítás háta mögött', 'Csuklóhenger (wrist roller)',
+    'Fordított fogású hajlítás', 'Zottman bicepsz', 'Alkarforgatás kézisúlyzóval'] },
+  grip: { label: 'Fogáserő, függés', group: 'arms', compound: false, names: [
+    'Holt függés (dead hang)', 'Aktív függés (lapocka behúzva)', 'Törölközős függés', 'Egykezes függés', 'Farmer séta',
+    'Tárcsacsípés (plate pinch)', 'Kézierősítő szorítás', 'Bőröndhordás (egykezes)'] },
   core: { label: 'Has', group: 'core', compound: false, names: [
     'Kábeles hasprés (térdelő)', 'Hasprés gépen', 'Lábemelés függésben', "Lábemelés támaszban (captain's chair)", 'Plank',
-    'Ab wheel (hasgörgő)', 'Hasprés', 'Felülés'] },
+    'Ab wheel (hasgörgő)', 'Hasprés', 'Felülés', 'Térdemelés függésben', 'Fekvő lábemelés', 'Kerékpáros hasprés',
+    'Hollow hold', 'Dead bug', 'L-ülés', 'Hegymászó (mountain climber)'] },
   core_rot: { label: 'Törzs (forgatás, stabilitás)', group: 'core', compound: false, names: [
-    'Pallof nyomás', 'Favágó csigán', 'Orosz csavarás', 'Törzsforgató gép', 'Oldalsó plank'] },
+    'Pallof nyomás', 'Favágó csigán', 'Orosz csavarás', 'Törzsforgató gép', 'Oldalsó plank', 'Bird dog', 'Bőröndhordás (egykezes)',
+    'Ablaktörlő (függésben vagy fekve)'] },
   full_body: { label: 'Egész test', group: 'full', compound: true, names: [
     'Thruster', 'Felhúzás + lökés (clean & press)', 'Erőfelvétel (power clean)', 'Kettlebell lendítés', 'Burpee',
-    'Szánhúzás / tolás', 'Kettlebell török felállás'] },
+    'Szánhúzás / tolás', 'Kettlebell török felállás', 'Medicinlabda csapás (ball slam)', 'Dobozra ugrás (box jump)'] },
   cardio: { label: 'Kardió', group: 'cardio', compound: false, names: [
     'Futás', 'Futópad', 'Evezőpad (ergométer)', 'Szobabicikli', 'Elliptikus tréner', 'Air bike (assault bike)', 'SkiErg',
-    'Lépcsőzőgép', 'Kerékpározás (szabadtéri)', 'Úszás', 'Gyaloglás', 'Ugrókötél'] },
+    'Lépcsőzőgép', 'Kerékpározás (szabadtéri)', 'Úszás', 'Gyaloglás', 'Ugrókötél', 'Túrázás', 'Kötélhullámzás (battle rope)', 'Terpeszugrás (jumping jack)'] },
 } satisfies Record<string, Pattern>
 
 export type PatternId = keyof typeof PATTERNS

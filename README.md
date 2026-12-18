@@ -16,7 +16,7 @@ Közös edzéskövető webapp egy kis baráti társaságnak: konditermi edzések
    - Előtte írd át benne a csoportkódot (`IRD-AT-EZT-A-KODOT`) egy hosszabb, nehezen kitalálható kódra.
    - És a 4 tag nevét (`Tag 1` … `Tag 4`).
 3. Run.
-4. Ugyanígy futtasd le sorban a frissítéseket is: [`supabase/002_profile.sql`](supabase/002_profile.sql) (profil adatok), [`supabase/003_exercises.sql`](supabase/003_exercises.sql) (angol nevek, ~160 gyakorlat), [`supabase/004_social_plans.sql`](supabase/004_social_plans.sql) (lájk, komment, heti terv), [`supabase/005_rating.sql`](supabase/005_rating.sql) (nehézség-értékelés), [`supabase/006_invites_push.sql`](supabase/006_invites_push.sql) (edzésmeghívások, értesítések), [`supabase/007_reminders.sql`](supabase/007_reminders.sql) (kezdési időpont, emlékeztetők időzítése).
+4. Ugyanígy futtasd le sorban a frissítéseket is: [`supabase/002_profile.sql`](supabase/002_profile.sql) (profil adatok), [`supabase/003_exercises.sql`](supabase/003_exercises.sql) (angol nevek, ~160 gyakorlat), [`supabase/004_social_plans.sql`](supabase/004_social_plans.sql) (lájk, komment, heti terv), [`supabase/005_rating.sql`](supabase/005_rating.sql) (nehézség-értékelés), [`supabase/006_invites_push.sql`](supabase/006_invites_push.sql) (edzésmeghívások, értesítések), [`supabase/007_reminders.sql`](supabase/007_reminders.sql) (kezdési időpont, emlékeztetők időzítése), [`supabase/008_more_exercises.sql`](supabase/008_more_exercises.sql) (+50 gyakorlat: függés, alkar, saját testsúlyos, törzs).
 5. **Project Settings → API**: innen kell a *Project URL* és az *anon public* kulcs.
 
 Később a csoportkód cseréje (SQL Editorban):

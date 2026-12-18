@@ -25,7 +25,7 @@ function set(next: RestState | null) {
 }
 
 export function defaultRest(): number {
-  return Number(localStorage.getItem(DEFAULT_KEY)) || 90
+  return Number(localStorage.getItem(DEFAULT_KEY)) || 120
 }
 
 function perExercise(): Record<string, number> {

@@ -2,7 +2,7 @@ import { Check, Sparkles } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Header from '../components/Header'
-import { fetchFinishedSessions } from '../lib/api'
+import { fetchFinishedSessions, fetchPlans } from '../lib/api'
 import {
   DAY_LABEL, defaultWeekdays, DURATIONS, EQUIPMENT, FOCUS_LABEL, generatePlan, GOALS, SPLITS, splitOptions,
   WEEKDAYS, WEEKDAYS_SHORT, type FocusGroup, type Goal, type SplitId,
@@ -29,7 +29,18 @@ export default function PlanWizard() {
   const [perDay, setPerDay] = useState(5)
   const [goal, setGoal] = useState<Goal>('hypertrophy')
   const [busy, setBusy] = useState(false)
+  const [hasActive, setHasActive] = useState(false)
+  const [makeActive, setMakeActive] = useState(true)
   const [err, setErr] = useState<string | null>(null)
+
+  // ha már van aktív terv, az újat alapból félretett tervként mentjük
+  useEffect(() => {
+    fetchPlans(me!.id).then((ps) => {
+      const a = Boolean(ps?.some((p) => p.active))
+      setHasActive(a)
+      setMakeActive(!a)
+    })
+  }, [me])
 
   // javaslat az izomtérkép alapján: a leggyengébb részek
   useEffect(() => {
@@ -60,10 +71,11 @@ export default function PlanWizard() {
       must(await db().from('template_exercises').insert(plan.flatMap((d, i) => d.exercises.map((x, k) => ({
         template_id: tpls[i].id, exercise_id: x.exercise.id, position: k, target_sets: x.sets, target_reps: x.reps,
       })))))
-      must(await db().from('plans').update({ active: false }).eq('member_id', me!.id))
-      const p = must<{ id: string }>(await db().from('plans').insert({ member_id: me!.id, name: `${SPLITS[activeSplit].label} – heti ${plan.length} nap` }).select('id').single())
+      const active = makeActive || !hasActive
+      if (active) must(await db().from('plans').update({ active: false }).eq('member_id', me!.id))
+      const p = must<{ id: string }>(await db().from('plans').insert({ member_id: me!.id, name: `${SPLITS[activeSplit].label} – heti ${plan.length} nap`, active }).select('id').single())
       must(await db().from('plan_days').insert(plan.map((d, i) => ({ plan_id: p.id, template_id: tpls[i].id, weekday: d.weekday, position: i }))))
-      nav('/plan', { replace: true })
+      nav(`/plan?plan=${p.id}`, { replace: true })
     } catch (e) {
       const msg = (e as Error).message
       setErr(msg.includes('plan') ? 'A heti tervhez először le kell futtatni a 004-es SQL frissítést a Supabase-ben.' : msg)
@@ -160,8 +172,16 @@ export default function PlanWizard() {
               </div>
             ))}
             <p className="text-xs text-zinc-500">Mentés után minden nap egy saját sablon lesz, amit szabadon szerkeszthetsz, és edzés közben is cserélhetsz gyakorlatot.</p>
+            {hasActive && (
+              <button type="button" role="switch" aria-checked={makeActive} className="card flex w-full items-center gap-3 p-3 text-left text-sm" onClick={() => setMakeActive(!makeActive)}>
+                <span className="flex-1"><span className="block font-medium">Legyen ez az aktív terv</span><span className="text-xs text-zinc-500">Kikapcsolva a mostani terved marad aktív, ezt pedig később bármikor átkapcsolhatod a Tervek fülön.</span></span>
+                <span className={`relative h-6 w-10 shrink-0 rounded-full transition ${makeActive ? 'bg-accent' : 'bg-zinc-700'}`}>
+                  <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-black transition-all ${makeActive ? 'left-[1.125rem]' : 'left-0.5'}`} />
+                </span>
+              </button>
+            )}
             {err && <p className="text-red-400">{err}</p>}
-            <button className="btn w-full" disabled={busy} onClick={save}><Check size={18} /> Terv mentése</button>
+            <button className="btn w-full" disabled={busy} onClick={save}><Check size={18} /> {hasActive && !makeActive ? 'Mentés félretett tervként' : 'Terv mentése'}</button>
           </section>
         )}
       </div>

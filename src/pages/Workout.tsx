@@ -13,6 +13,7 @@ import type { Exercise, Rating, WorkoutSet } from '../lib/types'
 import {
   addExercise, addSet, applyValues, discardLocal, pendingAutoSets, rateExercise, fillFromPrevious, finishLocal, loadDraft, removeExercise, removeSet,
   swapExercise, updateSet, useDraft, type DraftExercise, type DraftSet,
+  propagateValues,
 } from '../lib/workout'
 
 export default function Workout() {
@@ -185,9 +186,12 @@ function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onEr
     const next = se.rating === r ? null : r
     rateExercise(sessionId, se.id, next)
     if (!next) return
-    // azonnal újraszámoljuk a hátralévő sorozatokat: a mai kész sorozatokból, ha vannak
+    // azonnal újraszámoljuk a hátralévő sorozatokat: a mai kész sorozatokból, ha nincs ilyen,
+    // a most beírt értékekből, és csak végső esetben a legutóbbi edzésből
     const doneToday = se.sets.filter((x) => x.done)
-    const fresh = recommend(ex, doneToday.some((x) => !x.is_warmup) ? doneToday : prev, next, se.sets.length)
+    const typed = se.sets.filter((x) => !x.done && !x.auto && !x.is_warmup && (x.reps != null || x.duration_s != null)).map((x) => ({ ...x, done: true }))
+    const base = doneToday.some((x) => !x.is_warmup) ? doneToday : typed.length ? typed : prev
+    const fresh = recommend(ex, base, next, se.sets.length)
     if (fresh) applyValues(sessionId, se.id, fresh.sets)
   }
   return (
@@ -305,6 +309,7 @@ function SetRow({ sessionId, ex, set, index, hint, records, onDone, onError }: {
     const ok = t === 'weight_reps' || t === 'reps' ? p.reps != null : t === 'time' ? p.duration_s != null : p.distance_m != null || p.duration_s != null
     if (!ok) return onError('Add meg az értékeket a sorozathoz.')
     updateSet(sessionId, set.id, { ...p, done: true })
+    propagateValues(sessionId, set.id)
     if (ex.category !== 'cardio') startRest(ex.id)
     navigator.vibrate?.(15)
     onDone({ ...set, ...p, done: true })
@@ -313,7 +318,10 @@ function SetRow({ sessionId, ex, set, index, hint, records, onDone, onError }: {
   function blur() {
     const p = values(false)
     const changed = (Object.keys(p) as (keyof WorkoutSet)[]).some((k) => (p[k] ?? null) !== (set[k] == null ? null : Number(set[k])))
-    if (changed) updateSet(sessionId, set.id, p)
+    if (changed) {
+      updateSet(sessionId, set.id, p)
+      propagateValues(sessionId, set.id)
+    }
   }
 
   const field = (value: string, setter: (v: string) => void, placeholder: string, label: string, mode: 'decimal' | 'numeric' | 'text' = 'decimal') => (

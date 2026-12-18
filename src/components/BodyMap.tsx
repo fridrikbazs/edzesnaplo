@@ -3,20 +3,32 @@ import { LEVELS, MUSCLES, type MuscleId, type MuscleResult } from '../lib/streng
 
 const NO_DATA = '#26262b'
 
+export type Highlight = Partial<Record<MuscleId | 'forearms', 'primary' | 'secondary'>>
+
 type Props = {
-  results: Record<MuscleId, MuscleResult>
-  selected: MuscleId | null
-  onSelect: (m: MuscleId) => void
+  results?: Record<MuscleId, MuscleResult>
+  selected?: MuscleId | null
+  onSelect?: (m: MuscleId) => void
+  /** Gyakorlat bemutatásához: a fő célizom élénkzöld, a segítő izmok halványabb zöld. */
+  highlight?: Highlight
+  /** Csak az egyik nézet (pl. piktogramhoz). */
+  view?: 'both' | 'front' | 'back'
+  /** Egy nézetnél: csak a felsőtest vagy az alsótest (kis ikonokhoz). */
+  zoom?: 'upper' | 'lower'
+  className?: string
 }
+
+const HL = { primary: '#34d399', secondary: '#1f6b52' }
 
 /**
  * Anatómiai stílusú emberi alak elölről és hátulról.
  * Az izmok szintenként színezettek, a mért izmok enyhén világítanak.
  * Minden figura a saját 200×420-as koordinátarendszerében van, x=100 a középvonal.
  */
-export default function BodyMap({ results, selected, onSelect }: Props) {
+export default function BodyMap({ results, selected = null, onSelect, highlight, view = 'both', zoom, className }: Props) {
   const color = (m: MuscleId) => {
-    const l = results[m].level
+    if (highlight) return highlight[m] ? HL[highlight[m]!] : null
+    const l = results?.[m].level
     return l == null ? null : LEVELS[l].color
   }
 
@@ -26,10 +38,10 @@ export default function BodyMap({ results, selected, onSelect }: Props) {
     return (
       <g
         key={key}
-        role="button"
+        role={onSelect ? 'button' : undefined}
         aria-label={MUSCLES[m]}
-        onClick={() => onSelect(m)}
-        style={{ cursor: 'pointer', transition: 'opacity 150ms' }}
+        onClick={onSelect ? () => onSelect(m) : undefined}
+        style={{ cursor: onSelect ? 'pointer' : undefined, transition: 'opacity 150ms' }}
         opacity={dim ? 0.45 : 1}
         filter={c && !dim ? 'url(#bm-glow)' : undefined}
       >
@@ -68,13 +80,14 @@ export default function BodyMap({ results, selected, onSelect }: Props) {
   const deltoid = <path d="M70,66 Q56,65 50,80 Q48,94 54,106 Q60,94 64,86 Q68,76 76,70 Z" />
   const upperArm = <path d="M55,106 Q47,118 47,134 Q48,146 54,152 Q61,140 62,124 Q62,112 55,106 Z" />
   const forearm = <path d="M47,154 Q41,172 39,196 L46,198 Q53,178 58,156 Z" />
+  const forearmFill = highlight?.forearms ? HL[highlight.forearms] : '#1c1c20'
 
   const front = (
     <g>
       {silhouette}
       {/* nem mért, díszítő részek */}
+      <g fill={forearmFill} stroke="#000" strokeWidth="1">{forearm}{mirror(forearm)}</g>
       <g fill="#1c1c20" stroke="#000" strokeWidth="1">
-        {forearm}{mirror(forearm)}
         <path d="M97,206 Q92,232 96,262 L99,262 L99,206 Z" />{mirror(<path d="M97,206 Q92,232 96,262 L99,262 L99,206 Z" />)}
         <path d="M82,300 Q86,326 84,352 L88,352 Q92,326 90,300 Z" />{mirror(<path d="M82,300 Q86,326 84,352 L88,352 Q92,326 90,300 Z" />)}
       </g>
@@ -100,9 +113,7 @@ export default function BodyMap({ results, selected, onSelect }: Props) {
   const back = (
     <g>
       {silhouette}
-      <g fill="#1c1c20" stroke="#000" strokeWidth="1">
-        {forearm}{mirror(forearm)}
-      </g>
+      <g fill={forearmFill} stroke="#000" strokeWidth="1">{forearm}{mirror(forearm)}</g>
       {muscle('back', <path d="M100,52 Q88,60 72,67 Q86,74 92,92 L100,124 L108,92 Q114,74 128,67 Q112,60 100,52 Z" />, 'b-trap')}
       {both('back', <>
         <path d="M74,86 Q61,104 65,130 Q71,152 90,166 L98,170 L98,128 Q90,106 74,86 Z" />
@@ -122,9 +133,8 @@ export default function BodyMap({ results, selected, onSelect }: Props) {
     </g>
   )
 
-  return (
-    <svg viewBox="0 0 400 425" className="mx-auto w-full max-w-md select-none" role="img" aria-label="Izomtérkép elölről és hátulról">
-      <defs>
+  const defs = (
+    <defs>
         <radialGradient id="bm-spot" cx="50%" cy="45%" r="60%">
           <stop offset="0%" stopColor="#34d399" stopOpacity="0.10" />
           <stop offset="60%" stopColor="#34d399" stopOpacity="0.02" />
@@ -148,6 +158,19 @@ export default function BodyMap({ results, selected, onSelect }: Props) {
           <path d="M20,0 L0,0 0,20" fill="none" stroke="rgba(255,255,255,0.035)" strokeWidth="1" />
         </pattern>
       </defs>
+  )
+
+  if (view !== 'both')
+    return (
+      <svg viewBox={zoom === 'upper' ? '34 50 132 160' : zoom === 'lower' ? '50 178 100 200' : '28 0 144 400'} className={className} role="img" aria-hidden>
+        {defs}
+        {view === 'front' ? front : back}
+      </svg>
+    )
+
+  return (
+    <svg viewBox="0 0 400 425" className={className ?? 'mx-auto w-full max-w-md select-none'} role="img" aria-label="Izomtérkép elölről és hátulról">
+      {defs}
       <rect width="400" height="425" fill="url(#bm-grid)" />
       <ellipse cx="200" cy="200" rx="200" ry="210" fill="url(#bm-spot)" />
       <ellipse cx="100" cy="396" rx="38" ry="5" fill="#000" opacity="0.6" />

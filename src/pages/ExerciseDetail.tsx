@@ -1,7 +1,9 @@
 import { ArrowLeftRight } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import BodyMap from '../components/BodyMap'
 import Header from '../components/Header'
+import { groupOf, howTo, targetsOf } from '../lib/anatomy'
 import { describeSet, e1rm, fmtDate, fmtKg, fmtKm, TRACKING_LABEL, volume } from '../lib/format'
 import { substitutes } from '../lib/patterns'
 import { useApp } from '../lib/store'
@@ -54,7 +56,11 @@ export default function ExerciseDetail() {
       <Header back title={ex.name} />
       <div className="space-y-3 p-3">
         {ex.name_en && <p className="italic text-zinc-300">{ex.name_en}</p>}
-        <p className="text-sm text-zinc-400">{ex.muscle} · {ex.equipment} · {TRACKING_LABEL[ex.tracking_type]}</p>
+        <p className="text-sm text-zinc-400">{groupOf(ex)} · {ex.equipment} · {TRACKING_LABEL[ex.tracking_type]}</p>
+        <div className="card flex items-center gap-3 p-3">
+          <BodyMap highlight={targetsOf(ex)} className="w-40 shrink-0 select-none" />
+          {howTo(ex) && <p className="text-sm text-zinc-300">{howTo(ex)}</p>}
+        </div>
         <div className="flex gap-2 overflow-x-auto">
           {members.map((m) => (
             <button key={m.id} className={who === m.id ? 'chip-on' : 'chip'} onClick={() => setWho(m.id)}>{m.name}</button>

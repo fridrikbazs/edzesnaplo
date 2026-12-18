@@ -219,6 +219,28 @@ export function updateSet(sessionId: string, setId: string, patch: Partial<Worko
   enqueue({ kind: 'update', table: 'sets', ids: [setId], patch, sessionId })
 }
 
+/**
+ * A sorozatba beírt értékek a következő, még el nem végzett és nem kézzel kitöltött
+ * sorozatok alapértékei lesznek (automatikus kitöltésként, amit a „Milyen most?” is módosíthat).
+ */
+export function propagateValues(sessionId: string, setId: string) {
+  mutate(sessionId, (d) => {
+    for (const se of d.session_exercises) {
+      const i = se.sets.findIndex((s) => s.id === setId)
+      if (i < 0) continue
+      const src = se.sets[i]
+      if (src.is_warmup || !hasValues(src)) return d
+      const v = { reps: src.reps, weight_kg: src.weight_kg, distance_m: src.distance_m, duration_s: src.duration_s }
+      for (const s of se.sets.slice(i + 1)) {
+        if (s.done || s.is_warmup || (!s.auto && hasValues(s))) continue
+        Object.assign(s, v, { auto: true })
+        enqueue({ kind: 'update', table: 'sets', ids: [s.id], patch: { ...v }, sessionId })
+      }
+    }
+    return d
+  })
+}
+
 export function removeSet(sessionId: string, setId: string) {
   mutate(sessionId, (d) => {
     for (const se of d.session_exercises) se.sets = se.sets.filter((s) => s.id !== setId)
