@@ -188,12 +188,16 @@ export function LevelLegend() {
     <div className="mt-2 grid grid-cols-6 gap-1 text-[10px] text-zinc-400">
       {LEVELS.map((l, i) => (
         <div key={l.name} className="flex flex-col items-center gap-1">
-          <span className="flex h-4 w-full items-center justify-center rounded-full text-[10px] font-bold text-black" style={{ background: l.color }}>{i + 1}</span>
+          {/* SVG-ként rajzolva: a telefonos böngészők sötét módja a HTML háttérszíneket sötétíti, az SVG-t nem */}
+          <svg width="100%" height="16" aria-hidden="true">
+            <rect width="100%" height="16" rx="8" fill={l.color} />
+            <text x="50%" y="12" textAnchor="middle" fontSize="10" fontWeight="700" fill="#000">{i + 1}</text>
+          </svg>
           {l.name}
         </div>
       ))}
       <div className="flex flex-col items-center gap-1">
-        <span className="h-4 w-full rounded-full" style={{ background: NO_DATA }} />
+        <svg width="100%" height="16" aria-hidden="true"><rect width="100%" height="16" rx="8" fill={NO_DATA} /></svg>
         Nincs adat
       </div>
     </div>

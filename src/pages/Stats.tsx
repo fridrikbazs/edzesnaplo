@@ -428,7 +428,7 @@ function LevelChip({ level }: { level: number }) {
   const l = LEVELS[i]
   return (
     <span className="flex items-center gap-1 rounded-full border border-line-2 px-2 py-0.5 text-xs">
-      <span className="flex h-3.5 w-3.5 items-center justify-center rounded-full text-[9px] font-bold text-black" style={{ background: l.color }}>{i + 1}</span>{l.name}
+      <svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="7" fill={l.color} /><text x="7" y="10" textAnchor="middle" fontSize="9" fontWeight="700" fill="#000">{i + 1}</text></svg>{l.name}
     </span>
   )
 }
