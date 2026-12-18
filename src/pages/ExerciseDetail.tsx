@@ -1,14 +1,18 @@
 import { ArrowLeftRight } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import BodyMap from '../components/BodyMap'
 import Header from '../components/Header'
 import { groupOf, howTo, targetsOf } from '../lib/anatomy'
+import { lazyRetry } from '../lib/lazy'
+import { METRIC_NAME, timeline } from '../lib/recordsWall'
 import { describeSet, e1rm, fmtDate, fmtKg, fmtKm, TRACKING_LABEL, volume } from '../lib/format'
 import { substitutes } from '../lib/patterns'
 import { useApp } from '../lib/store'
 import { db, must } from '../lib/supabase'
 import type { WorkoutSet } from '../lib/types'
+
+const RecordChart = lazyRetry(() => import('../components/RecordChart'))
 
 interface Row {
   id: string
@@ -82,6 +86,15 @@ export default function ExerciseDetail() {
               </>}
               <Stat label="Alkalom" value={String(rows.length)} />
             </div>
+            {rows.length > 1 && (
+              <div className="card space-y-1 p-3">
+                <div className="label">Fejlődés · {METRIC_NAME[ex.tracking_type]}</div>
+                <Suspense fallback={<div className="h-[180px]" />}>
+                  <RecordChart ex={ex} color={members.find((m) => m.id === who)?.color}
+                    points={timeline(ex, rows.map((r) => ({ date: r.sessions.started_at, sessionId: r.sessions.id, sets: r.sets })))} />
+                </Suspense>
+              </div>
+            )}
             {rows.length === 0 && <p className="text-zinc-500">Még nincs rögzítve.</p>}
             {rows.map((r) => (
               <Link key={r.id} to={`/session/${r.sessions.id}`} className="card block active:bg-white/5">

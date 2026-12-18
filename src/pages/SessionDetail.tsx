@@ -6,6 +6,7 @@ import { sessionStats } from '../components/SessionCard'
 import { addComment, deleteComment, fetchComments, fetchSessionFull } from '../lib/api'
 import { describeSet, e1rm, fmtDateTime, fmtDuration, fmtKg, fmtKm, pace } from '../lib/format'
 import { RATING_LABEL } from '../lib/progression'
+import { notify } from '../lib/push'
 import { useSocial } from '../lib/social'
 import { useApp } from '../lib/store'
 import type { SessionComment, SessionFull } from '../lib/types'
@@ -83,7 +84,7 @@ export default function SessionDetail() {
           )
         })}
 
-        {s.finished_at && <SocialSection sessionId={s.id} mine={mine} />}
+        {s.finished_at && <SocialSection sessionId={s.id} mine={mine} owner={s} />}
 
         {mine && <button className="btn-danger w-full" onClick={remove}>Edzés törlése</button>}
       </div>
@@ -109,7 +110,7 @@ function avgPace(s: SessionFull, exerciseById: ReturnType<typeof useApp>['exerci
   return pace(d || null, t || null)
 }
 
-function SocialSection({ sessionId, mine }: { sessionId: string; mine: boolean }) {
+function SocialSection({ sessionId, mine, owner }: { sessionId: string; mine: boolean; owner: { member_id: string; name: string } }) {
   const { me, memberById } = useApp()
   const { get, toggle } = useSocial([sessionId], me!.id)
   const [comments, setComments] = useState<SessionComment[] | null>(null)
@@ -134,6 +135,9 @@ function SocialSection({ sessionId, mine }: { sessionId: string; mine: boolean }
       const c = await addComment(sessionId, me!.id, body)
       setComments((cur) => [...(cur ?? []), c])
       setText('')
+      // a gazda és a beszélgetés többi résztvevője kap értesítést
+      const to = [...new Set([owner.member_id, ...(comments ?? []).map((x) => x.member_id)])].filter((id) => id !== me!.id)
+      void notify(to, `${me!.name} kommentelt`, `${owner.name}: „${body.slice(0, 120)}”`, `/#/session/${sessionId}`, 'social')
       setErr(null)
     } catch (e) {
       setErr(`Nem sikerült elküldeni: ${(e as Error).message}`)
@@ -156,7 +160,7 @@ function SocialSection({ sessionId, mine }: { sessionId: string; mine: boolean }
         <button
           className={`flex items-center gap-2 rounded-xl border px-3 py-2 ${liked ? 'border-accent/60 bg-accent/10 text-accent' : 'border-line-2 text-zinc-300'} disabled:opacity-50`}
           disabled={mine}
-          onClick={() => toggle(sessionId, !liked)}
+          onClick={() => toggle(sessionId, !liked, owner, me!.name)}
           aria-pressed={liked}
         >
           <Heart size={18} fill={liked ? 'currentColor' : 'none'} strokeWidth={1.75} /> {mine ? 'Lájkok' : liked ? 'Lájkoltad' : 'Lájk'}

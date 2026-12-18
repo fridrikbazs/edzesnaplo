@@ -8,7 +8,11 @@ export interface Member {
   birth_year: number | null
   height_cm: number | null
   body_weight_kg: number | null
+  /** értesítési beállítások (009 SQL); hiányzó kulcs = bekapcsolva */
+  notify_prefs?: Partial<Record<NotifyKind, boolean>> | null
 }
+
+export type NotifyKind = 'invite' | 'reminder' | 'social' | 'activity' | 'beer' | 'weekly'
 
 export interface Exercise {
   id: string
@@ -83,4 +87,18 @@ export interface Invite {
   note: string | null
   created_at: string
   updated_at: string
+}
+
+export interface BeerDebt {
+  id: string
+  member_id: string
+  week_start: string
+  planned: number
+  done: number
+  rounds: number
+  reason: string | null
+  status: 'open' | 'paid' | 'excused'
+  settled_by: string | null
+  settled_at: string | null
+  created_at: string
 }

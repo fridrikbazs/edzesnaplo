@@ -1,6 +1,7 @@
 import { CalendarCheck, CircleCheck, CircleUserRound, Heart, MessageCircle, Play, UserPlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { BeerCard } from '../components/Beer'
 import Header from '../components/Header'
 import { InviteSheet, InvitesCard } from '../components/Invites'
 import SessionCard, { sessionStats } from '../components/SessionCard'
@@ -75,6 +76,8 @@ export default function Feed() {
 
         <ActivityCard />
 
+        <BeerCard />
+
         <section>
           <h2 className="label mb-2">Ezen a héten</h2>
           <div className="grid grid-cols-2 gap-2">
@@ -96,7 +99,7 @@ export default function Feed() {
           {!sessions && !err && <p className="text-zinc-500">Betöltés…</p>}
           {sessions?.length === 0 && <p className="text-zinc-500">Még nincs rögzített edzés. Kezdd el az elsőt a lenti zöld gombbal!</p>}
           {sessions?.slice(0, 20).map((s) => (
-            <SessionCard key={s.id} s={s} social={get(s.id)} onLike={(liked) => toggle(s.id, liked)} pending={hasPendingFor(s.id)} />
+            <SessionCard key={s.id} s={s} social={get(s.id)} onLike={(liked) => toggle(s.id, liked, s, me!.name)} pending={hasPendingFor(s.id)} />
           ))}
         </section>
       </div>
