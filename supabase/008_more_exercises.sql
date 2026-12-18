@@ -1,4 +1,4 @@
--- 008: még több gyakorlat (függés, alkar/fogás, saját testsúlyos, törzs, mobilitás)
+-- 008: még több gyakorlat (segített húzódzkodás, függés, alkar/fogás, saját testsúlyos, törzs, mobilitás)
 -- Futtasd le egyszer a Supabase SQL Editorban (a 007 után). Többször is futtatható.
 -- Csak új gyakorlatokat ad hozzá: a meglévő gyakorlatok, edzések, sablonok, tervek,
 -- profiladatok és értesítési beállítások nem változnak.
@@ -25,6 +25,8 @@ insert into public.exercises (name, name_en, category, equipment, muscle, tracki
   ('Lábemelt fekvőtámasz',                 'Decline Push-up',               'strength', 'saját testsúly', 'mell',   'reps'),
   ('Gyémánt fekvőtámasz',                  'Diamond Push-up',               'strength', 'saját testsúly', 'kar',    'reps'),
   ('Pike fekvőtámasz',                     'Pike Push-up',                  'strength', 'saját testsúly', 'váll',   'reps'),
+  ('Segített húzódzkodás (társ / lábtámasz)', 'Assisted Pull-up (partner / foot support)', 'strength', 'saját testsúly', 'hát', 'reps'),
+  ('Segített tolódzkodás gépen',           'Assisted Dip Machine',          'strength', 'gép',            'mell',   'weight_reps'),
   ('Negatív húzódzkodás',                  'Negative Pull-up',              'strength', 'saját testsúly', 'hát',    'reps'),
   ('Gumiszalagos húzódzkodás',             'Band-assisted Pull-up',         'strength', 'egyéb',          'hát',    'reps'),
   ('Lapockahúzás függésben',               'Scapular Pull-up',              'strength', 'saját testsúly', 'hát',    'reps'),

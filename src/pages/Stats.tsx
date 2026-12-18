@@ -4,7 +4,9 @@ import { Link, useSearchParams } from 'react-router-dom'
 import BodyMap, { LevelLegend } from '../components/BodyMap'
 import { CategoryBars, WeeklyBars, WeeklyLines } from '../components/Charts'
 import Header from '../components/Header'
-import { fetchFinishedSessions } from '../lib/api'
+import { fetchFinishedSessions, fetchPlan } from '../lib/api'
+import { GRADE_LABEL, summarizeWeek } from '../lib/weekly'
+import { startOfWeek } from './Feed'
 import { fmtDate, fmtKg } from '../lib/format'
 import {
   exerciseProgress, favorites, inPeriod, lastWeeks, METRIC_LABEL, personalRecords, sessionKm,
@@ -80,6 +82,42 @@ function Tile({ label, value }: { label: string; value: string }) {
   )
 }
 
+const GRADE_STYLE = {
+  rest: 'text-zinc-400 border-line-2',
+  low: 'text-amber-300 border-amber-400/40',
+  good: 'text-accent border-accent/40',
+  perfect: 'text-black bg-accent border-accent',
+} as const
+
+/** Heti összefoglaló kártya: ez a hét / múlt hét. */
+function WeekCard({ sessions }: { sessions: SessionFull[] }) {
+  const { me, exerciseById } = useApp()
+  const [prev, setPrev] = useState(false)
+  const [planned, setPlanned] = useState<number[] | null>(null)
+  useEffect(() => {
+    fetchPlan(me!.id).then((p) => setPlanned(p ? [...new Set(p.plan_days.map((d) => d.weekday).filter((d): d is number => d != null))] : null)).catch(() => {})
+  }, [me])
+  const sum = useMemo(() => {
+    const ws = startOfWeek()
+    if (prev) ws.setDate(ws.getDate() - 7)
+    return summarizeWeek(sessions, me!.id, exerciseById, ws, planned)
+  }, [sessions, me, exerciseById, planned, prev])
+  return (
+    <section className="card space-y-2 p-3">
+      <div className="flex items-center gap-2">
+        <h2 className="flex-1 font-semibold">{prev ? 'A múlt heted' : 'A heted eddig'}</h2>
+        <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${GRADE_STYLE[sum.grade]}`}>{GRADE_LABEL[sum.grade]}</span>
+      </div>
+      <p className="text-xs text-zinc-400">{sum.text}</p>
+      <p className="text-sm text-zinc-200">{sum.verdict}</p>
+      <div className="flex gap-1.5 pt-1">
+        <button className={`${!prev ? 'chip-on' : 'chip'} text-xs`} onClick={() => setPrev(false)}>Ez a hét</button>
+        <button className={`${prev ? 'chip-on' : 'chip'} text-xs`} onClick={() => setPrev(true)}>Múlt hét</button>
+      </div>
+    </section>
+  )
+}
+
 function Charts({ sessions }: { sessions: SessionFull[] }) {
   const { me, members, exerciseById } = useApp()
   const [others, setOthers] = useState<string[]>([])
@@ -117,6 +155,7 @@ function Charts({ sessions }: { sessions: SessionFull[] }) {
 
   return (
     <div className="space-y-3 p-3">
+      <WeekCard sessions={sessions} />
       <div className="space-y-2">
         <div className="flex gap-2 overflow-x-auto">
           {PERIODS.map((p) => (

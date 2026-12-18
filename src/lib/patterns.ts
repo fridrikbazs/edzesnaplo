@@ -43,7 +43,7 @@ export const PATTERNS = {
     'Tárogatás gépen (pec deck)', 'Kábeles tárogatás', 'Tárogatás kézisúlyzóval', 'Alsó csigás tárogatás',
     'Felső csigás tárogatás', 'Ferde tárogatás kézisúlyzóval'] },
   dip: { label: 'Tolódzkodás', group: 'chest', compound: true, names: [
-    'Tolódzkodás', 'Tolódzkodó gép', 'Padon tolódzkodás', 'Svéd fekvőtámasz (szűk)'] },
+    'Tolódzkodás', 'Tolódzkodó gép', 'Segített tolódzkodás gépen', 'Padon tolódzkodás', 'Svéd fekvőtámasz (szűk)'] },
   v_push: { label: 'Vállból nyomás', group: 'shoulders', compound: true, names: [
     'Vállból nyomás kézisúlyzóval', 'Vállnyomó gép', 'Vállból nyomás rúddal', 'Arnold-nyomás', 'Ülő vállnyomás rúddal',
     'Vállnyomás Smith-gépen', 'Landmine nyomás', 'Pike fekvőtámasz', 'Kézenállás fekvőtámasz'] },
@@ -55,7 +55,7 @@ export const PATTERNS = {
   front_raise: { label: 'Előreemelés', group: 'shoulders', compound: false, names: ['Előreemelés kézisúlyzóval', 'Előreemelés csigán'] },
   v_pull: { label: 'Függőleges húzás', group: 'back', compound: true, names: [
     'Lehúzás csigán', 'Húzódzkodás', 'Húzódzkodás segítő gépen', 'Állúhúzás (fordított fogás)', 'Lehúzás szűk fogással',
-    'Lehúzás fordított fogással', 'Egykaros lehúzás csigán', 'Gumiszalagos húzódzkodás', 'Negatív húzódzkodás'] },
+    'Lehúzás fordított fogással', 'Egykaros lehúzás csigán', 'Gumiszalagos húzódzkodás', 'Segített húzódzkodás (társ / lábtámasz)', 'Negatív húzódzkodás'] },
   h_pull: { label: 'Evezés', group: 'back', compound: true, names: [
     'Ülő evezés csigán', 'Döntött törzsű evezés rúddal', 'Egykezes evezés kézisúlyzóval', 'Mellkastámaszos evezés gépen',
     'Evezés gépen', 'T-rúd evezés', 'Pendlay evezés', 'Egykaros evezés csigán', 'Evezés Smith-gépen', 'Ausztrál húzódzkodás'] },

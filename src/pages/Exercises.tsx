@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { matches } from '../components/ExercisePicker'
+import { ExerciseIcon, matches } from '../components/ExercisePicker'
+import { GROUPS, groupOf, targetsOf } from '../lib/anatomy'
 import { Plus } from 'lucide-react'
 import { TRACKING_LABEL } from '../lib/format'
 import { useApp } from '../lib/store'
@@ -17,8 +18,9 @@ export default function Exercises() {
   const grouped = useMemo(() => {
     const f = exercises.filter((e) => matches(e, q))
     const m = new Map<string, typeof f>()
-    for (const e of f) m.set(e.muscle, [...(m.get(e.muscle) ?? []), e])
-    return [...m.entries()].sort((a, b) => MUSCLES.indexOf(a[0]) - MUSCLES.indexOf(b[0]))
+    for (const e of f) m.set(groupOf(e), [...(m.get(groupOf(e)) ?? []), e])
+    const order = GROUPS.map((g) => g.id)
+    return [...m.entries()].sort((a, b) => (order.indexOf(a[0]) + 1 || 99) - (order.indexOf(b[0]) + 1 || 99))
   }, [exercises, q])
 
   return (
@@ -31,12 +33,13 @@ export default function Exercises() {
       <div className="space-y-4 px-3">
         {grouped.map(([muscle, list]) => (
           <section key={muscle}>
-            <h2 className="label mb-1">{muscle}</h2>
+            <h2 className="label mb-1">{GROUPS.find((g) => g.id === muscle)?.label ?? muscle}</h2>
             <ul className="card divide-y divide-line p-0">
               {list.map((e) => (
                 <li key={e.id}>
-                  <Link to={`/exercises/${e.id}`} className="flex items-center justify-between px-4 py-3 active:bg-white/5">
-                    <span>
+                  <Link to={`/exercises/${e.id}`} className="flex items-center gap-3 px-3 py-2.5 active:bg-white/5">
+                    <ExerciseIcon hl={targetsOf(e)} />
+                    <span className="min-w-0 flex-1">
                       <span className="block">{e.name}</span>
                       {e.name_en && <span className="block text-xs italic text-zinc-500">{e.name_en}</span>}
                     </span>
