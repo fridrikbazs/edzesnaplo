@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import Header from '../components/Header'
 import { parseNum } from '../lib/format'
 import { exportCsv, exportJson } from '../lib/export'
-import { currentSubscription, disablePush, enablePush, isIosBrowser, NOTIFY_KINDS, pushConfigured, pushSupported, saveNotifyPrefs } from '../lib/push'
+import { currentSubscription, disablePush, enablePush, isIosBrowser, NOTIFY_KINDS, pushConfigured, pushSupported, saveNotifyPrefs, testPush, type PushTestResult } from '../lib/push'
 import type { NotifyKind } from '../lib/types'
 import { useApp } from '../lib/store'
 import { db, must } from '../lib/supabase'
@@ -125,7 +125,48 @@ function PushCard({ memberId }: { memberId: string }) {
       </div>
       <p className="text-sm text-zinc-400">{text}</p>
       {msg && <p className={`text-sm ${busy ? 'text-zinc-300' : on ? 'text-accent' : 'text-red-400'}`}>{msg}</p>}
+      {on && <PushTest memberId={memberId} />}
       <NotifyPrefs />
+    </div>
+  )
+}
+
+/** Tesztüzenet a saját eszközökre: eszközönként kiírja, sikerült-e, és ha nem, miért. */
+function PushTest({ memberId }: { memberId: string }) {
+  const [busy, setBusy] = useState(false)
+  const [res, setRes] = useState<PushTestResult | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+  async function run() {
+    setBusy(true); setErr(null); setRes(null)
+    try { setRes(await testPush(memberId)) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  }
+  const d = res?.diag
+  const problems = [
+    d && !d.configured && 'A Vercelen hiányzik a VITE_VAPID_PUBLIC_KEY vagy a VAPID_PRIVATE_KEY.',
+    d && d.configured && !d.pairOk && 'A Vercelen beállított két VAPID kulcs nem egy párból való. Másold be mindkettőt újra ugyanabból a kulcsfájlból, és redeployolj.',
+    d && d.clientKeyMatches === false && 'Az app régi nyilvános kulccsal készült. Redeploy után nyisd meg újra az appot.',
+    d && !d.subjectSet && 'Javasolt a Vercelen egy VAPID_SUBJECT változó (pl. mailto:valaki@gmail.com), az Apple erre érzékeny.',
+  ].filter(Boolean) as string[]
+  return (
+    <div className="space-y-2 rounded-xl border border-line bg-panel-2 p-3">
+      <div className="flex items-center gap-2">
+        <span className="flex-1 text-sm">Nem jön az értesítés?</span>
+        <button className="btn-secondary px-3 py-1.5 text-sm" disabled={busy} onClick={run}>{busy ? 'Küldés…' : 'Teszt értesítés'}</button>
+      </div>
+      {err && <p className="text-sm text-red-400">{err}</p>}
+      {res && (
+        <div className="space-y-1 text-sm">
+          {res.error && <p className="text-red-400">{res.error}</p>}
+          {!res.results.length && !res.error && <p className="text-amber-400">A szerveren nincs egy eszközöd sem elmentve. Kapcsold ki, majd be az értesítést.</p>}
+          {res.results.map((r, i) => (
+            <p key={i} className={r.ok ? 'text-accent' : 'text-red-400'}>
+              {r.ok ? '✓' : '✗'} {r.service}{r.mine ? ' (ez a telefon)' : ''}: {r.ok ? 'elküldve, pár másodpercen belül meg kell jelennie' : r.error}
+            </p>
+          ))}
+          {problems.map((p) => <p key={p} className="text-amber-400">• {p}</p>)}
+          {res.sent > 0 && <p className="text-xs text-zinc-500">Ha elküldve, de mégsem jelenik meg: Android: Beállítások → Alkalmazások → Chrome (vagy az app) → Értesítések és Akkumulátor: korlátlan. iPhone: csak a főképernyőre tett appból működik, a Beállítások → Értesítések → SportSörKör alatt legyen engedélyezve.</p>}
+        </div>
+      )}
     </div>
   )
 }

@@ -9,7 +9,7 @@ import { db } from './supabase'
 type Row = Record<string, unknown>
 
 export type Op =
-  | { kind: 'insert'; table: string; rows: Row[]; sessionId?: string }
+  | { kind: 'insert'; table: string; rows: Row[]; sessionId?: string; conflict?: string }
   | { kind: 'update'; table: string; ids: string[]; patch: Row; sessionId?: string }
   | { kind: 'delete'; table: string; ids: string[]; sessionId?: string }
 
@@ -89,7 +89,7 @@ async function exec(op: Op): Promise<Result> {
   try {
     const t = db().from(op.table)
     const res =
-      op.kind === 'insert' ? await t.upsert(op.rows, { onConflict: 'id', ignoreDuplicates: true })
+      op.kind === 'insert' ? await t.upsert(op.rows, { onConflict: op.conflict ?? 'id', ignoreDuplicates: true })
       : op.kind === 'update' ? await t.update(op.patch).in('id', op.ids)
       : await t.delete().in('id', op.ids)
     const r = classify(res)

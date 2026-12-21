@@ -5,6 +5,7 @@ import { DialogHost } from './components/Dialogs'
 import ErrorBoundary from './components/ErrorBoundary'
 import StartSheet from './components/StartSheet'
 import { lazyRetry } from './lib/lazy'
+import { repairPush } from './lib/push'
 import { findActive } from './lib/start'
 import { AppProvider, useApp } from './lib/store'
 import { checkGroupCode, getGroupCode, isConfigured, setGroupCode } from './lib/supabase'
@@ -97,7 +98,9 @@ function Gate() {
   useEffect(() => {
     if (!me) return
     const t = setTimeout(() => Stats.preload(), 2500)
-    return () => clearTimeout(t)
+    // az értesítési feliratkozás ellenőrzése / javítása ezen az eszközön (csendben)
+    const p = setTimeout(() => { repairPush(me.id).catch(() => {}) }, 4000)
+    return () => { clearTimeout(t); clearTimeout(p) }
   }, [me])
   if (!me) return <><PickMember /><DialogHost /></>
   return (

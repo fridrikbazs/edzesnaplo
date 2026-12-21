@@ -8,8 +8,11 @@ import { fetchSessionFull } from './api'
 import type { SetValues } from './progression'
 import type { Exercise, Rating, SessionFull, Template, TemplateExercise, WorkoutSet } from './types'
 
-/** Helyi sorozat: az `auto` jelzi, hogy az értéket a „Mint legutóbb” töltötte ki, még nem erősítették meg. */
-export type DraftSet = WorkoutSet & { auto?: boolean }
+/**
+ * Helyi sorozat: az `auto` jelzi, hogy az értéket a „Mint legutóbb” töltötte ki, még nem erősítették meg.
+ * A `manual` jelzi, hogy a felhasználó kézzel írt bele (akár ki is törölte): ezt az automatikus kitöltés nem írja felül.
+ */
+export type DraftSet = WorkoutSet & { auto?: boolean; manual?: boolean }
 export type DraftExercise = Omit<SessionFull['session_exercises'][number], 'sets'> & {
   sets: DraftSet[]
   /** Sablonból jövő célérték (csak helyben, tippnek). */
@@ -21,6 +24,8 @@ export type Draft = Omit<SessionFull, 'session_exercises'> & {
   session_exercises: DraftExercise[]
   /** befejezett edzés utólagos szerkesztése folyik (csak helyben) */
   editing?: boolean
+  /** utólag felvitt (elfelejtett) edzés: már befejezettként jön létre (csak helyben) */
+  retro?: boolean
 }
 
 const PREFIX = 'edzesnaplo.draft.'
@@ -107,7 +112,7 @@ export async function loadDraft(id: string): Promise<Draft | null> {
   return s
 }
 
-const stripSet = ({ auto: _a, ...s }: DraftSet) => s
+const stripSet = ({ auto: _a, manual: _m, ...s }: DraftSet) => s
 const hasValues = (x: WorkoutSet) => x.reps != null || x.distance_m != null || x.duration_s != null
 const seRow = (se: DraftExercise) => ({ id: se.id, session_id: se.session_id, exercise_id: se.exercise_id, position: se.position, notes: se.notes })
 
@@ -133,6 +138,8 @@ export function startLocalSession(memberId: string, opts: {
   template?: TemplateWithExercises
   exercise?: Exercise
   repeat?: SessionFull
+  /** utólagos felvitel: a megadott időszakra, már befejezettként (szerkesztő módban nyílik meg) */
+  at?: { start: Date; end: Date }
 } = {}): string {
   const id = newId()
   const name = opts.template?.name ?? opts.exercise?.name ?? opts.repeat?.name ?? 'Edzés'
@@ -141,10 +148,11 @@ export function startLocalSession(memberId: string, opts: {
     member_id: memberId,
     template_id: opts.template?.id ?? opts.repeat?.template_id ?? null,
     name,
-    started_at: new Date().toISOString(),
-    finished_at: null,
+    started_at: (opts.at?.start ?? new Date()).toISOString(),
+    finished_at: opts.at ? opts.at.end.toISOString() : null,
     notes: null,
     session_exercises: [],
+    ...(opts.at ? { editing: true, retro: true } : {}),
   }
   const addSE = (exerciseId: string, sets: (seId: string) => DraftSet[], target?: DraftExercise['target']) => {
     const seId = newId()
@@ -164,7 +172,9 @@ export function startLocalSession(memberId: string, opts: {
     addSE(opts.exercise.id, (seId) => [emptySet(seId, 1)])
   }
   put(d)
-  const { session_exercises, ...session } = d
+  const { session_exercises, editing: _e, retro: _r, ...session } = d
+  // utólagos edzésről ne menjen „X most edzett” értesítés: előre lefoglaljuk a kulcsát
+  if (opts.at) enqueue({ kind: 'insert', table: 'reminder_log', rows: [{ key: `fin|${id}` }], conflict: 'key', sessionId: id })
   enqueue({ kind: 'insert', table: 'sessions', rows: [session], sessionId: id })
   if (session_exercises.length) {
     enqueue({ kind: 'insert', table: 'session_exercises', rows: session_exercises.map(seRow), sessionId: id })
@@ -237,13 +247,15 @@ export function addSet(sessionId: string, seId: string) {
   })
 }
 
-export function updateSet(sessionId: string, setId: string, patch: Partial<WorkoutSet>) {
+/** typed: a felhasználó gépelte (vagy törölte) az értéket, onnantól az automatikus kitöltés nem nyúl hozzá. */
+export function updateSet(sessionId: string, setId: string, patch: Partial<WorkoutSet>, typed = false) {
   mutate(sessionId, (d) => {
     for (const se of d.session_exercises)
       for (const s of se.sets)
         if (s.id === setId) {
           Object.assign(s, patch)
           delete s.auto
+          if (typed) s.manual = true
         }
     return d
   })
@@ -263,7 +275,7 @@ export function propagateValues(sessionId: string, setId: string) {
       if (src.is_warmup || !hasValues(src)) return d
       const v = { reps: src.reps, weight_kg: src.weight_kg, distance_m: src.distance_m, duration_s: src.duration_s }
       for (const s of se.sets.slice(i + 1)) {
-        if (s.done || s.is_warmup || (!s.auto && hasValues(s))) continue
+        if (s.done || s.is_warmup || s.manual || (!s.auto && hasValues(s))) continue
         Object.assign(s, v, { auto: true })
         enqueue({ kind: 'update', table: 'sets', ids: [s.id], patch: { ...v }, sessionId })
       }
@@ -308,7 +320,7 @@ export function fillFromPrevious(sessionId: string, seId: string, prev: WorkoutS
         se.sets.push(n)
         inserts.push(n)
       } else if (!s.done) {
-        Object.assign(s, values, { auto: true })
+        Object.assign(s, values, { auto: true, manual: undefined })
         enqueue({ kind: 'update', table: 'sets', ids: [s.id], patch: values, sessionId })
       }
     })
@@ -337,7 +349,7 @@ export function applyValues(sessionId: string, seId: string, values: SetValues[]
         inserts.push(n)
         return
       }
-      if (s.done || (!s.auto && hasValues(s))) return
+      if (s.done || s.manual || (!s.auto && hasValues(s))) return
       Object.assign(s, v, { auto: true })
       enqueue({ kind: 'update', table: 'sets', ids: [s.id], patch: { ...v }, sessionId })
     })

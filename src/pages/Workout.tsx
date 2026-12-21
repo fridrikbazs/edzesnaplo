@@ -71,7 +71,7 @@ export default function Workout() {
     await new Promise((r) => setTimeout(r, 50)) // a blur-mentés lefusson
     if (editing) {
       if (finishLocal(s!.id, true)) {
-        showToast('Javítás elmentve.', { tone: 'ok' })
+        showToast(s!.retro ? 'Utólagos edzés elmentve.' : 'Javítás elmentve.', { tone: 'ok' })
         nav(`/session/${s!.id}`, { replace: true })
       } else if (await confirmDialog('Egy sorozat sem maradt az edzésben', { body: 'Törlöd az egész edzést?', ok: 'Edzés törlése', danger: true })) {
         discardLocal(s!.id)
@@ -120,14 +120,16 @@ export default function Workout() {
     <>
       <Header
         back
-        title={editing
+        title={s.retro
+          ? <span className="block leading-tight">{s.name}<span className="block text-xs font-normal text-zinc-400">Utólagos · {new Date(s.started_at).toLocaleDateString('hu-HU', { month: 'short', day: 'numeric', weekday: 'short' })}</span></span>
+          : editing
           ? <span>Javítás: {s.name}</span>
           : <span>{s.name} <span className="ml-2 inline-flex items-center gap-1 align-middle text-sm font-normal text-zinc-400 tabular"><Timer size={14} />{fmtDuration(elapsed)}</span></span>}
         right={
           <div className="relative flex items-center gap-1">
             <button className="btn px-3 py-2" onClick={finish}>{editing ? 'Mentés' : 'Kész'}</button>
-            {!editing && <button className="ml-2 icon-btn text-zinc-300" onClick={() => setMenu(!menu)} aria-label="Továbbiak"><EllipsisVertical size={20} /></button>}
-            {menu && !editing && (
+            {(!editing || s.retro) && <button className="ml-2 icon-btn text-zinc-300" onClick={() => setMenu(!menu)} aria-label="Továbbiak"><EllipsisVertical size={20} /></button>}
+            {menu && (!editing || s.retro) && (
               <div className="absolute right-0 top-11 z-20 w-56 rounded-xl border border-line-2 bg-panel-2 p-1 shadow-xl" onClick={() => setMenu(false)}>
                 <button className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-red-400 active:bg-red-500/10" onClick={() => discard()}><Trash2 size={16} /> Edzés elvetése</button>
               </div>
@@ -136,7 +138,8 @@ export default function Workout() {
         }
       />
       <div className="space-y-3 p-3 pb-32">
-        {editing && <p className="text-sm text-zinc-400">A befejezett edzést javítod: írd át az értékeket, törölj vagy adj hozzá sorozatot, majd nyomd meg a Mentés gombot.</p>}
+        {s.retro && <p className="text-sm text-zinc-400">Utólagos edzés: add hozzá a gyakorlatokat, írd be, amit csináltál (a szürke számok a legutóbbi értékek, pipálással átveszed őket), majd nyomd meg a Mentés gombot.</p>}
+        {editing && !s.retro && <p className="text-sm text-zinc-400">A befejezett edzést javítod: írd át az értékeket, törölj vagy adj hozzá sorozatot, majd nyomd meg a Mentés gombot.</p>}
         {s.session_exercises.map((se, i) => {
           const ex = exerciseById(se.exercise_id)
           if (!ex) return null
@@ -160,7 +163,7 @@ export default function Workout() {
           )
         })}
         <button className="btn-secondary w-full" onClick={() => setPicking({})}>+ Gyakorlat hozzáadása</button>
-        <button className="btn w-full" onClick={finish}><Check size={18} strokeWidth={2.5} /> {editing ? 'Javítás mentése' : 'Edzés befejezése'}</button>
+        <button className="btn w-full" onClick={finish}><Check size={18} strokeWidth={2.5} /> {s.retro ? 'Edzés mentése' : editing ? 'Javítás mentése' : 'Edzés befejezése'}</button>
       </div>
       {toast && (
         <div className="fixed inset-x-0 top-16 z-30 mx-auto max-w-xl px-3" role="status">
@@ -322,13 +325,26 @@ function SetRow({ sessionId, ex, set, index, hint, records, onDone, onError }: {
   const [km, setKm] = useState(set.distance_m == null ? '' : String(Number(set.distance_m) / 1000))
   const [time, setTime] = useState(set.duration_s == null ? '' : fmtDuration(set.duration_s))
 
-  // külső változás (pl. „Mint legutóbb”) után frissítjük a mezőket; ha a mező már ezt az értéket
-  // jelenti (pl. épp „12,” van begépelve), nem írjuk felül, hogy gépelés közben ne ugráljon
+  // külső változás (pl. „Mint legutóbb”, értékelés) után frissítjük a mezőket, de soha nem azt,
+  // amelyikben épp gépelsz: így a mentés és az automatikus kitöltés nem tud „belegépelni”.
+  // Ha a mező már ezt az értéket jelenti (pl. épp „12,” van begépelve), akkor sem írjuk felül.
+  const focused = useRef<string | null>(null)
+  // a kézzel kiürített mezőbe pipáláskor sem kerül vissza az ajánlott érték
+  // (a kézzel írt sorozat üres mezői újranyitás után is üresnek számítanak)
+  const [cleared, setCleared] = useState<Set<string>>(() => new Set(set.manual
+    ? [set.reps == null && 'reps', set.weight_kg == null && 'kg', set.distance_m == null && 'km', set.duration_s == null && 'time'].filter((x): x is string => Boolean(x))
+    : []))
   const same = (v: string, n: number | null | undefined) => parseNum(v) === (n == null ? null : Number(n))
-  useEffect(() => setReps((v) => (same(v, set.reps) ? v : num(set.reps))), [set.reps])
-  useEffect(() => setKg((v) => (same(v, set.weight_kg) ? v : num(set.weight_kg))), [set.weight_kg])
-  useEffect(() => setKm((v) => (same(v, set.distance_m == null ? null : Number(set.distance_m) / 1000) ? v : set.distance_m == null ? '' : String(Number(set.distance_m) / 1000))), [set.distance_m])
-  useEffect(() => setTime((v) => (parseDuration(v) === (set.duration_s ?? null) ? v : set.duration_s == null ? '' : fmtDuration(set.duration_s))), [set.duration_s])
+  const sync = (f: string, external: unknown, setter: (fn: (v: string) => string) => void, fn: (v: string) => string) => {
+    if (focused.current === f) return
+    setter(fn)
+    // ha kívülről (pl. „Mint legutóbb”) érték került bele, már nem számít kiürítettnek
+    if (external != null) setCleared((c) => { if (!c.has(f)) return c; const n = new Set(c); n.delete(f); return n })
+  }
+  useEffect(() => sync('reps', set.reps, setReps, (v) => (same(v, set.reps) ? v : num(set.reps))), [set.reps])
+  useEffect(() => sync('kg', set.weight_kg, setKg, (v) => (same(v, set.weight_kg) ? v : num(set.weight_kg))), [set.weight_kg])
+  useEffect(() => sync('km', set.distance_m, setKm, (v) => (same(v, set.distance_m == null ? null : Number(set.distance_m) / 1000) ? v : set.distance_m == null ? '' : String(Number(set.distance_m) / 1000))), [set.distance_m])
+  useEffect(() => sync('time', set.duration_s, setTime, (v) => (parseDuration(v) === (set.duration_s ?? null) ? v : set.duration_s == null ? '' : fmtDuration(set.duration_s))), [set.duration_s])
 
   const hints = useMemo(() => ({
     reps: num(hint?.reps),
@@ -338,17 +354,17 @@ function SetRow({ sessionId, ex, set, index, hint, records, onDone, onError }: {
   }), [hint])
 
   function values(fillFromHint: boolean): Partial<WorkoutSet> {
-    const pick = (v: string, h: string) => (v.trim() === '' && fillFromHint ? h : v)
+    const pick = (f: string, v: string, h: string) => (v.trim() === '' && fillFromHint && !cleared.has(f) ? h : v)
     const p: Partial<WorkoutSet> = {}
     if (t === 'weight_reps' || t === 'reps') {
-      p.reps = parseNum(pick(reps, hints.reps))
-      p.weight_kg = parseNum(pick(kg, hints.kg))
+      p.reps = parseNum(pick('reps', reps, hints.reps))
+      p.weight_kg = parseNum(pick('kg', kg, hints.kg))
     }
     if (t === 'distance_time') {
-      const k = parseNum(pick(km, hints.km))
+      const k = parseNum(pick('km', km, hints.km))
       p.distance_m = k == null ? null : Math.round(k * 1000)
     }
-    if (t === 'distance_time' || t === 'time') p.duration_s = parseDuration(pick(time, hints.time))
+    if (t === 'distance_time' || t === 'time') p.duration_s = parseDuration(pick('time', time, hints.time))
     return p
   }
 
@@ -377,22 +393,36 @@ function SetRow({ sessionId, ex, set, index, hint, records, onDone, onError }: {
     const p = values(false)
     const changed = (Object.keys(p) as (keyof WorkoutSet)[]).some((k) => (p[k] ?? null) !== (set[k] == null ? null : Number(set[k])))
     if (changed) {
-      updateSet(sessionId, set.id, p)
+      updateSet(sessionId, set.id, p, true)
       propagateValues(sessionId, set.id)
     }
   }
 
   latest.current = blur
 
-  const field = (value: string, setter: (v: string) => void, placeholder: string, label: string, mode: 'decimal' | 'numeric' | 'text' = 'decimal') => (
+  const field = (f: string, value: string, setter: (v: string) => void, placeholder: string, label: string, mode: 'decimal' | 'numeric' | 'text' = 'decimal') => (
     <label className="flex min-w-0 flex-1 items-center gap-1">
       <input
         className={`w-full min-w-0 px-2 py-2 text-center placeholder:text-zinc-600 ${set.auto ? 'text-zinc-400' : ''}`}
         inputMode={mode}
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
         value={value}
-        placeholder={placeholder}
-        onChange={(e) => setter(e.target.value)}
-        onBlur={blur}
+        placeholder={cleared.has(f) ? '' : placeholder}
+        onFocus={() => { focused.current = f }}
+        onChange={(e) => {
+          const v = e.target.value
+          setter(v)
+          setCleared((c) => {
+            const has = c.has(f)
+            if ((v.trim() === '') === has) return c
+            const n = new Set(c)
+            if (has) n.delete(f); else n.add(f)
+            return n
+          })
+        }}
+        onBlur={() => { focused.current = null; blur() }}
       />
       <span className="shrink-0 text-xs text-zinc-500">{label}</span>
     </label>
@@ -407,10 +437,10 @@ function SetRow({ sessionId, ex, set, index, hint, records, onDone, onError }: {
       >
         {records.length > 0 ? <Trophy size={16} className="mx-auto text-amber-400" aria-label={`Rekord: ${records.join(', ')}`} /> : set.is_warmup ? 'B' : index + 1}
       </button>
-      {t === 'weight_reps' && <>{field(kg, setKg, hints.kg, 'kg')}{field(reps, setReps, hints.reps, 'ism', 'numeric')}</>}
-      {t === 'reps' && <>{field(reps, setReps, hints.reps, 'ism', 'numeric')}{field(kg, setKg, hints.kg, '+kg')}</>}
-      {t === 'distance_time' && <>{field(km, setKm, hints.km, 'km')}{field(time, setTime, hints.time || 'pp:mm', 'idő', 'text')}</>}
-      {t === 'time' && field(time, setTime, hints.time || 'pp:mm', 'idő', 'text')}
+      {t === 'weight_reps' && <>{field('kg', kg, setKg, hints.kg, 'kg')}{field('reps', reps, setReps, hints.reps, 'ism', 'numeric')}</>}
+      {t === 'reps' && <>{field('reps', reps, setReps, hints.reps, 'ism', 'numeric')}{field('kg', kg, setKg, hints.kg, '+kg')}</>}
+      {t === 'distance_time' && <>{field('km', km, setKm, hints.km, 'km')}{field('time', time, setTime, hints.time || 'pp:mm', 'idő', 'text')}</>}
+      {t === 'time' && field('time', time, setTime, hints.time || 'pp:mm', 'idő', 'text')}
       <button
         className={`h-10 w-10 shrink-0 rounded-lg text-lg ${set.done ? 'bg-emerald-500 text-zinc-950' : 'bg-white/5 text-zinc-400'}`}
         onClick={toggleDone}

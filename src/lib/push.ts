@@ -32,6 +32,71 @@ function withTimeout<T>(p: Promise<T>, ms: number, msg: string): Promise<T> {
   return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(msg)), ms))])
 }
 
+const WANT = 'edzesnaplo.push.wanted'
+
+function sameKey(sub: PushSubscription): boolean {
+  const k = sub.options?.applicationServerKey
+  if (!k || !PUBLIC_KEY) return true // nem tudjuk ellenőrizni
+  const a = new Uint8Array(k)
+  const b = b64ToBytes(PUBLIC_KEY.trim())
+  return a.length === b.length && a.every((x, i) => x === b[i])
+}
+
+async function saveSubscription(memberId: string, sub: PushSubscription) {
+  const json = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } }
+  const { error } = await db().from('push_subscriptions').upsert({ member_id: memberId, endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth }, { onConflict: 'endpoint' })
+  if (error) {
+    if (/push_subscriptions|schema cache|does not exist/i.test(error.message)) throw new Error('Hiányzik az adatbázis frissítés: futtasd le a 006_invites_push.sql-t a Supabase-ben.')
+    throw new Error(error.message)
+  }
+}
+
+/**
+ * App indításkor: ha ezen az eszközön be van kapcsolva az értesítés, ellenőrzi és megjavítja.
+ * - régi (kulcscsere előtti) feliratkozás helyett újat kér
+ * - elveszett feliratkozást pótol, ha az engedély megvan
+ * - a szerveren a jelenlegi taghoz menti (ha közben máshoz tartozott, vagy kitörlődött)
+ */
+export async function repairPush(memberId: string): Promise<void> {
+  if (!pushSupported() || !PUBLIC_KEY || Notification.permission !== 'granted') return
+  const reg = await navigator.serviceWorker.getRegistration()
+  if (!reg) return
+  let sub = await reg.pushManager.getSubscription()
+  if (sub && !sameKey(sub)) {
+    await sub.unsubscribe().catch(() => {})
+    sub = null
+  }
+  if (!sub) {
+    if (localStorage.getItem(WANT) !== '1') return
+    sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(PUBLIC_KEY.trim()) })
+  }
+  localStorage.setItem(WANT, '1')
+  await saveSubscription(memberId, sub)
+}
+
+export interface PushTestResult {
+  sent: number
+  failed: number
+  results: { service: string; ok: boolean; status?: number; error?: string; mine: boolean }[]
+  diag?: { configured: boolean; pairOk: boolean; clientKeyMatches: boolean | null; subject: string; subjectSet: boolean }
+  error?: string
+}
+
+/** Tesztüzenet a saját összes eszközre, eszközönkénti eredménnyel és a szerver beállításának ellenőrzésével. */
+export async function testPush(memberId: string): Promise<PushTestResult> {
+  const sub = await currentSubscription().catch(() => null)
+  const res = await fetch('/api/push', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-group-code': getGroupCode() ?? '' },
+    body: JSON.stringify({ to: [memberId], test: true, clientKey: PUBLIC_KEY ?? '' }),
+  })
+  const j = await res.json().catch(() => ({ error: `A szerver nem válaszolt rendesen (${res.status}).` }))
+  if (!res.ok && !j.diag) throw new Error(j.error || `Hiba (${res.status})`)
+  const mineId = sub?.endpoint
+  return { sent: j.sent ?? 0, failed: j.failed ?? 0, diag: j.diag, error: j.error,
+    results: (j.results ?? []).map((r: { endpoint?: string } & PushTestResult['results'][number]) => ({ ...r, mine: Boolean(mineId && r.endpoint === mineId) })) }
+}
+
 /** Engedélykérés és feliratkozás; a feliratkozást a tag nevén elmentjük. */
 export async function enablePush(memberId: string, step: (s: string) => void = () => {}): Promise<void> {
   if (!pushSupported()) throw new Error('Ez a böngésző nem támogatja az értesítéseket.')
@@ -42,6 +107,7 @@ export async function enablePush(memberId: string, step: (s: string) => void = (
   step('Feliratkozás…')
   const reg = await withTimeout(navigator.serviceWorker.ready, 10000, 'Az app háttérfolyamata (service worker) nem indult el. Zárd be teljesen az appot, nyisd meg újra, és próbáld újra.')
   let sub = await reg.pushManager.getSubscription()
+  if (sub && !sameKey(sub)) { await sub.unsubscribe().catch(() => {}); sub = null }
   if (!sub) {
     try {
       sub = await withTimeout(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(PUBLIC_KEY.trim()) }), 20000, 'A push szolgáltatás nem válaszolt. Nézd meg, hogy van-e net, és próbáld újra.')
@@ -52,15 +118,12 @@ export async function enablePush(memberId: string, step: (s: string) => void = (
       throw e
     }
   }
-  const json = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } }
-  const { error } = await db().from('push_subscriptions').upsert({ member_id: memberId, endpoint: json.endpoint, p256dh: json.keys.p256dh, auth: json.keys.auth }, { onConflict: 'endpoint' })
-  if (error) {
-    if (/push_subscriptions|schema cache|does not exist/i.test(error.message)) throw new Error('Hiányzik az adatbázis frissítés: futtasd le a 006_invites_push.sql-t a Supabase-ben.')
-    throw new Error(error.message)
-  }
+  await saveSubscription(memberId, sub)
+  localStorage.setItem(WANT, '1')
 }
 
 export async function disablePush(): Promise<void> {
+  localStorage.removeItem(WANT)
   const sub = await currentSubscription()
   if (!sub) return
   await db().from('push_subscriptions').delete().eq('endpoint', sub.endpoint)
