@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Check, ChevronDown, ChevronUp, EllipsisVertical, History as HistoryIcon, Timer, Trash2, Trophy, X } from 'lucide-react'
+import { ArrowLeftRight, Check, ChevronDown, ChevronUp, EllipsisVertical, History as HistoryIcon, Link2, Timer, Trash2, Trophy, Unlink, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { choose, confirmDialog, toast as showToast } from '../components/Dialogs'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
@@ -8,12 +8,13 @@ import RestTimer, { startRest, stopRest } from '../components/RestTimer'
 import SubstituteSheet from '../components/SubstituteSheet'
 import { describeSet, fmtDuration, parseDuration, parseNum } from '../lib/format'
 import { RATING_LABEL, recommend } from '../lib/progression'
+import { blockLabel, blocks } from '../lib/superset'
 import { fetchHistory, recordsBroken, withSession, type History } from '../lib/records'
 import { useApp } from '../lib/store'
 import type { Exercise, Rating, WorkoutSet } from '../lib/types'
 import {
   addExercise, addSet, applyValues, discardLocal, pendingAutoSets, rateExercise, fillFromPrevious, finishLocal, loadDraft, moveExercise, removeExercise, removeSet,
-  swapExercise, updateSet, useDraft, type DraftExercise, type DraftSet,
+  swapExercise, toggleSuperset, updateSet, useDraft, type DraftExercise, type DraftSet,
   propagateValues,
 } from '../lib/workout'
 
@@ -65,6 +66,7 @@ export default function Workout() {
   if (!s) return <p className="p-6 text-zinc-500">Ez az edzés nem létezik.</p>
 
   const editing = Boolean(s.editing)
+  const groups = s.session_exercises.map((x) => x.superset_group)
 
   async function finish() {
     ;(document.activeElement as HTMLElement | null)?.blur()
@@ -140,26 +142,49 @@ export default function Workout() {
       <div className="space-y-3 p-3 pb-32">
         {s.retro && <p className="text-sm text-zinc-400">Utólagos edzés: add hozzá a gyakorlatokat, írd be, amit csináltál (a szürke számok a legutóbbi értékek, pipálással átveszed őket), majd nyomd meg a Mentés gombot.</p>}
         {editing && !s.retro && <p className="text-sm text-zinc-400">A befejezett edzést javítod: írd át az értékeket, törölj vagy adj hozzá sorozatot, majd nyomd meg a Mentés gombot.</p>}
-        {s.session_exercises.map((se, i) => {
-          const ex = exerciseById(se.exercise_id)
-          if (!ex) return null
+        {blocks(groups).map((b) => {
+          const items = s.session_exercises.slice(b.start, b.start + b.len)
+          const cards = items.map((se, k) => {
+            const i = b.start + k
+            const ex = exerciseById(se.exercise_id)
+            if (!ex) return null
+            return (
+              <div key={se.id}>
+                {k > 0 && <LinkToggle linked onClick={() => toggleSuperset(s.id, i - 1)} />}
+                <ExerciseBlock
+                  key={se.id}
+                  sessionId={s.id}
+                  se={se}
+                  ex={ex}
+                  prev={hist?.prev[se.exercise_id] ?? []}
+                  lastRating={hist?.rating?.[se.exercise_id] ?? null}
+                  best={hist?.bests[se.exercise_id]}
+                  onSwap={() => setSwapping(se)}
+                  onError={(m) => showToast(m, { tone: 'error' })}
+                  onRecord={setToast}
+                  onMove={(dir) => moveExercise(s.id, se.id, dir)}
+                  canUp={i > 0}
+                  canDown={i < s.session_exercises.length - 1}
+                  showWarmupTip={i === 0}
+                  noRest={b.len > 1 && i < b.start + b.len - 1}
+                />
+              </div>
+            )
+          })
+          const next = b.start + b.len
           return (
-            <ExerciseBlock
-              key={se.id}
-              sessionId={s.id}
-              se={se}
-              ex={ex}
-              prev={hist?.prev[se.exercise_id] ?? []}
-              lastRating={hist?.rating?.[se.exercise_id] ?? null}
-              best={hist?.bests[se.exercise_id]}
-              onSwap={() => setSwapping(se)}
-              onError={(m) => showToast(m, { tone: 'error' })}
-              onRecord={setToast}
-              onMove={(dir) => moveExercise(s.id, se.id, dir)}
-              canUp={i > 0}
-              canDown={i < s.session_exercises.length - 1}
-              showWarmupTip={i === 0}
-            />
+            <div key={items[0].id}>
+              {b.len > 1 ? (
+                <div className="space-y-0 rounded-3xl border border-accent/35 bg-accent/[0.04] p-1.5">
+                  <div className="px-2 pb-1.5 pt-0.5">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-accent"><Link2 size={14} /> {blockLabel(b.len)} · {b.len} gyakorlat</div>
+                    <div className="text-[11px] text-zinc-400">Felváltva, sorozatonként egymás után; pihenő csak a kör végén.</div>
+                  </div>
+                  {cards}
+                </div>
+              ) : cards}
+              {next < s.session_exercises.length && <LinkToggle linked={false} onClick={() => toggleSuperset(s.id, next - 1)} />}
+            </div>
           )
         })}
         <button className="btn-secondary w-full" onClick={() => setPicking({})}>+ Gyakorlat hozzáadása</button>
@@ -188,6 +213,21 @@ export default function Workout() {
   )
 }
 
+/** Két gyakorlat közti kapcsoló: szuperszetté fűzés vagy szétválasztás. */
+function LinkToggle({ linked, onClick }: { linked: boolean; onClick: () => void }) {
+  return (
+    <div className="flex justify-center py-1">
+      <button
+        className={`flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] transition active:scale-95 ${linked ? 'text-accent/80' : 'text-zinc-600'}`}
+        onClick={onClick}
+        title={linked ? 'Szétválasztás' : 'Szuperszett a következővel'}
+      >
+        {linked ? <><Unlink size={12} /> szétválasztás</> : <><Link2 size={12} /> szuperszett</>}
+      </button>
+    </div>
+  )
+}
+
 function useNow() {
   const [now, setNow] = useState(Date.now())
   useEffect(() => {
@@ -199,7 +239,7 @@ function useNow() {
 
 const WARMUP_TIP = 'edzesnaplo.tip.warmup'
 
-function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onError, onRecord, onMove, canUp, canDown, showWarmupTip }: {
+function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onError, onRecord, onMove, canUp, canDown, showWarmupTip, noRest }: {
   sessionId: string
   se: DraftExercise
   ex: Exercise
@@ -213,6 +253,8 @@ function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onEr
   canUp: boolean
   canDown: boolean
   showWarmupTip: boolean
+  /** szuperszettben nem az utolsó: a sorozat után nincs pihenő */
+  noRest?: boolean
 }) {
   const [tip, setTip] = useState(() => showWarmupTip && !localStorage.getItem(WARMUP_TIP))
   function remove() {
@@ -278,6 +320,7 @@ function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onEr
             index={i}
             hint={prev[i] ?? prev.at(-1) ?? (i > 0 ? se.sets[i - 1] : undefined) ?? (target ? { reps: target.reps, weight_kg: target.kg } : undefined)}
             records={set.done ? recordsBroken(ex, set, best) : []}
+            noRest={noRest}
             onDone={(done) => {
               const broken = recordsBroken(ex, done, withSession(best, se.sets.filter((x) => x.id !== set.id && x.done)))
               if (broken.length) onRecord(`${ex.name}: ${describeSet(ex, done)} – ${broken.join(', ')}`)
@@ -309,7 +352,7 @@ function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onEr
 
 const num = (v: number | null | undefined) => (v == null ? '' : String(Number(v)))
 
-function SetRow({ sessionId, ex, set, index, hint, records, onDone, onError }: {
+function SetRow({ sessionId, ex, set, index, hint, records, onDone, onError, noRest }: {
   sessionId: string
   ex: Exercise
   set: DraftSet
@@ -318,6 +361,7 @@ function SetRow({ sessionId, ex, set, index, hint, records, onDone, onError }: {
   records: string[]
   onDone: (s: WorkoutSet) => void
   onError: (msg: string) => void
+  noRest?: boolean
 }) {
   const t = ex.tracking_type
   const [reps, setReps] = useState(num(set.reps))
@@ -375,7 +419,7 @@ function SetRow({ sessionId, ex, set, index, hint, records, onDone, onError }: {
     if (!ok) return onError('Add meg az értékeket a sorozathoz.')
     updateSet(sessionId, set.id, { ...p, done: true })
     propagateValues(sessionId, set.id)
-    if (ex.category !== 'cardio') startRest(ex.id)
+    if (ex.category !== 'cardio' && !noRest) startRest(ex.id)
     navigator.vibrate?.(15)
     onDone({ ...set, ...p, done: true })
   }

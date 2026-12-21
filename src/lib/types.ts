@@ -37,6 +37,8 @@ export interface TemplateExercise {
   target_sets: number
   target_reps: number | null
   target_weight_kg: number | null
+  /** szuperszett / kör csoport (012 SQL); azonos szám = egymás után, pihenő nélkül */
+  superset_group?: number | null
 }
 
 export interface Session {
@@ -51,7 +53,7 @@ export interface Session {
 
 export type Rating = 'easy' | 'ok' | 'hard'
 
-export interface SessionExercise { id: string; session_id: string; exercise_id: string; position: number; notes: string | null; rating?: Rating | null }
+export interface SessionExercise { id: string; session_id: string; exercise_id: string; position: number; notes: string | null; rating?: Rating | null; superset_group?: number | null }
 
 export interface WorkoutSet {
   id: string

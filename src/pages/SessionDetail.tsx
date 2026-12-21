@@ -1,5 +1,5 @@
 import { confirmDialog, toast } from '../components/Dialogs'
-import { Heart, Pencil, Play, Send, X } from 'lucide-react'
+import { Heart, Link2, Pencil, Play, Send, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Header from '../components/Header'
@@ -9,6 +9,7 @@ import { describeSet, e1rm, fmtDateTime, fmtDuration, fmtKg, fmtKm, pace } from 
 import { RATING_LABEL } from '../lib/progression'
 import { notify } from '../lib/push'
 import { useSocial } from '../lib/social'
+import { blockLabel, blocks } from '../lib/superset'
 import { useApp } from '../lib/store'
 import type { SessionComment, SessionFull } from '../lib/types'
 import { discardLocal, getDraft, startEdit } from '../lib/workout'
@@ -61,7 +62,9 @@ export default function SessionDetail() {
           {!s.finished_at && mine && <Link to={`/workout/${s.id}`} className="btn mt-3 w-full"><Play size={18} strokeWidth={2} /> Folytatás</Link>}
         </div>
 
-        {s.session_exercises.map((se) => {
+        {(() => {
+          const g = s.session_exercises.map((x) => x.superset_group)
+          const card = (se: (typeof s.session_exercises)[number]) => {
           const ex = exerciseById(se.exercise_id)
           if (!ex) return null
           const best = Math.max(0, ...se.sets.filter((x) => x.done && !x.is_warmup).map((x) => e1rm(x.weight_kg, x.reps) ?? 0))
@@ -84,7 +87,14 @@ export default function SessionDetail() {
               </ol>
             </section>
           )
-        })}
+        }
+          return blocks(g).map((b) => b.len === 1 ? card(s.session_exercises[b.start]) : (
+            <div key={`b${b.start}`} className="space-y-2 rounded-3xl border border-accent/35 bg-accent/[0.04] p-1.5">
+              <div className="flex items-center gap-1.5 px-2 pt-0.5 text-xs font-semibold text-accent"><Link2 size={14} /> {blockLabel(b.len)}</div>
+              {s.session_exercises.slice(b.start, b.start + b.len).map(card)}
+            </div>
+          ))
+        })()}
 
         {s.finished_at && <SocialSection sessionId={s.id} mine={mine} owner={s} />}
 

@@ -41,15 +41,21 @@ function save() {
   for (const l of listeners) l()
 }
 
+const OPTIONAL_COLUMNS = ['superset_group']
+const isolated = (patch: Row) => OPTIONAL_COLUMNS.some((c) => c in patch)
+
 /** Új művelet a sor végére. Az egymást követő frissítéseket összevonja. */
 export function enqueue(op: Op) {
   // Az első elem épp feltöltés alatt lehet, ahhoz nem nyúlunk.
   const start = flushing ? 1 : 0
-  if (op.kind === 'update' && op.ids.length === 1) {
+  // az opcionális (későbbi SQL-lel érkező) oszlopok külön kérésben mennek, hogy ha az oszlop még
+  // nem létezik, csak ez a változás vesszen el, a sor beszúrása vagy más mező frissítése ne
+  if (op.kind === 'update' && op.ids.length === 1 && !isolated(op.patch)) {
     const id = op.ids[0]
     for (let i = queue.length - 1; i >= start; i--) {
       const q = queue[i]
       if (q.table !== op.table) continue
+      if (q.kind === 'update' && isolated(q.patch)) continue
       if (q.kind === 'insert') {
         const row = q.rows.find((r) => r.id === id)
         if (row) {

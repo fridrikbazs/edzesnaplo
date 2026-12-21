@@ -3,6 +3,7 @@
  * azonnal, a szerverre pedig az outbox viszi fel a módosításokat.
  */
 import { useSyncExternalStore } from 'react'
+import { normalize, toggleLink } from './superset'
 import { enqueue, hasPendingFor, onDrained } from './outbox'
 import { fetchSessionFull } from './api'
 import type { SetValues } from './progression'
@@ -154,20 +155,20 @@ export function startLocalSession(memberId: string, opts: {
     session_exercises: [],
     ...(opts.at ? { editing: true, retro: true } : {}),
   }
-  const addSE = (exerciseId: string, sets: (seId: string) => DraftSet[], target?: DraftExercise['target']) => {
+  const addSE = (exerciseId: string, sets: (seId: string) => DraftSet[], target?: DraftExercise['target'], group?: number | null) => {
     const seId = newId()
-    d.session_exercises.push({ id: seId, session_id: id, exercise_id: exerciseId, position: d.session_exercises.length, notes: null, sets: sets(seId), target })
+    d.session_exercises.push({ id: seId, session_id: id, exercise_id: exerciseId, position: d.session_exercises.length, notes: null, sets: sets(seId), target, superset_group: group ?? null })
   }
   if (opts.template) {
     for (const te of [...opts.template.template_exercises].sort((a, b) => a.position - b.position))
       addSE(te.exercise_id, (seId) => Array.from({ length: Math.max(1, te.target_sets) }, (_, k) => emptySet(seId, k + 1)),
-        { reps: te.target_reps, kg: te.target_weight_kg })
+        { reps: te.target_reps, kg: te.target_weight_kg }, te.superset_group)
   } else if (opts.repeat) {
     for (const se of opts.repeat.session_exercises)
       addSE(se.exercise_id, (seId) => {
         const src = se.sets.filter((x) => x.done)
         return (src.length ? src : [undefined]).map((x, k) => emptySet(seId, k + 1, x, Boolean(x)))
-      })
+      }, undefined, se.superset_group)
   } else if (opts.exercise) {
     addSE(opts.exercise.id, (seId) => [emptySet(seId, 1)])
   }
@@ -179,8 +180,35 @@ export function startLocalSession(memberId: string, opts: {
   if (session_exercises.length) {
     enqueue({ kind: 'insert', table: 'session_exercises', rows: session_exercises.map(seRow), sessionId: id })
     enqueue({ kind: 'insert', table: 'sets', rows: session_exercises.flatMap((se) => se.sets.map(stripSet)), sessionId: id })
+    const groups = normalize(session_exercises.map((x) => x.superset_group))
+    session_exercises.forEach((se, i) => {
+      se.superset_group = groups[i]
+      if (groups[i] != null) enqueue({ kind: 'update', table: 'session_exercises', ids: [se.id], patch: { superset_group: groups[i] }, sessionId: id })
+    })
+    put(d)
   }
   return id
+}
+
+/**
+ * Szuperszett-csoportok beállítása; csak a megváltozott sorokat küldi fel, külön frissítésként
+ * (így ha a 012-es SQL még nincs lefuttatva, legfeljebb a csoportosítás nem mentődik a szerverre).
+ */
+function regroup(d: Draft, sessionId: string, groups: (number | null)[]) {
+  d.session_exercises.forEach((se, i) => {
+    const g = groups[i] ?? null
+    if ((se.superset_group ?? null) === g) return
+    se.superset_group = g
+    enqueue({ kind: 'update', table: 'session_exercises', ids: [se.id], patch: { superset_group: g }, sessionId })
+  })
+}
+
+/** Az i. és i+1. gyakorlat összekapcsolása szuperszetté / körré, vagy szétválasztása. */
+export function toggleSuperset(sessionId: string, index: number) {
+  mutate(sessionId, (d) => {
+    regroup(d, sessionId, toggleLink(d.session_exercises.map((x) => x.superset_group), index))
+    return d
+  })
 }
 
 function mutate(id: string, fn: (d: Draft) => Draft) {
@@ -209,6 +237,7 @@ export function removeExercise(sessionId: string, seId: string): (() => void) | 
   mutate(sessionId, (d) => {
     d.session_exercises = d.session_exercises.filter((x) => x.id !== seId)
     enqueue({ kind: 'delete', table: 'session_exercises', ids: [seId], sessionId })
+    regroup(d, sessionId, normalize(d.session_exercises.map((x) => x.superset_group)))
     return d
   })
   return () => mutate(sessionId, (d) => {
@@ -217,6 +246,8 @@ export function removeExercise(sessionId: string, seId: string): (() => void) | 
     enqueue({ kind: 'insert', table: 'session_exercises', rows: [seRow(removed)], sessionId })
     if (removed.sets.length) enqueue({ kind: 'insert', table: 'sets', rows: removed.sets.map(stripSet), sessionId })
     for (const x of d.session_exercises) enqueue({ kind: 'update', table: 'session_exercises', ids: [x.id], patch: { position: x.position }, sessionId })
+    if (removed.superset_group != null) enqueue({ kind: 'update', table: 'session_exercises', ids: [removed.id], patch: { superset_group: removed.superset_group }, sessionId })
+    regroup(d, sessionId, normalize(d.session_exercises.map((x) => x.superset_group)))
     return d
   })
 }
@@ -231,6 +262,7 @@ export function moveExercise(sessionId: string, seId: string, dir: -1 | 1) {
     d.session_exercises.forEach((x, k) => (x.position = k))
     for (const x of [d.session_exercises[i], d.session_exercises[j]])
       enqueue({ kind: 'update', table: 'session_exercises', ids: [x.id], patch: { position: x.position }, sessionId })
+    regroup(d, sessionId, normalize(d.session_exercises.map((x) => x.superset_group)))
     return d
   })
 }
