@@ -4,7 +4,6 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import Header from '../components/Header'
 import ReviewCard from '../components/ReviewCard'
 import { activatePlan, fetchFinishedSessions, fetchPlans, fetchSessionsBetween, fetchTemplates, type PlanFull, type TemplateFull } from '../lib/api'
 import { todayWeekday, WEEKDAYS, WEEKDAYS_SHORT } from '../lib/planner'
@@ -17,6 +16,7 @@ import { startOfWeek } from './Feed'
 import Exercises from './Exercises'
 import Templates from './Templates'
 import Programs from '../components/Programs'
+import { PageHead, Segmented } from '../components/PageHead'
 
 const TABS = [
   { id: 'week', label: 'Heti terv', icon: CalendarDays },
@@ -31,14 +31,8 @@ export default function Plans() {
   const tab = TABS.find((t) => t.id === params.get('tab'))?.id ?? 'week'
   return (
     <>
-      <Header title="Tervek" />
-      <div className="grid grid-cols-4 gap-1 p-3 pb-0">
-        {TABS.map((t) => (
-          <button key={t.id} className={`${tab === t.id ? 'chip-on' : 'chip'} flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-xs`} onClick={() => setParams(t.id === 'week' ? {} : { tab: t.id }, { replace: true })}>
-            <t.icon size={16} strokeWidth={1.75} /> {t.label}
-          </button>
-        ))}
-      </div>
+      <PageHead icon={ClipboardList} title="Tervek" eyebrow="Tervezés" />
+      <div className="p-3 pb-0"><Segmented tabs={TABS as unknown as { id: string; label: string; icon: typeof CalendarDays }[]} value={tab} onChange={(id) => setParams(id === 'week' ? {} : { tab: id }, { replace: true })} /></div>
       {tab === 'week' && <WeekPlan />}
       {tab === 'templates' && <Templates />}
       {tab === 'exercises' && <Exercises />}

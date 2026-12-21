@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BeerCard } from '../components/Beer'
 import { DeloadCard } from '../components/Deload'
+import { PageHead } from '../components/PageHead'
+import { House } from 'lucide-react'
 import { missingBasics } from '../lib/strength'
 import { RunPlanCard } from '../components/Programs'
 import WrappedBanner, { wrappedYear } from '../components/WrappedBanner'
-import Header from '../components/Header'
 import { InviteSheet, InvitesCard } from '../components/Invites'
 import SessionCard, { sessionStats } from '../components/SessionCard'
 import { fetchActivity, fetchFinishedSessions, fetchLiveSessions, fetchPlan, fetchSessionDates, fetchTemplates, type Activity, type PlanFull, type TemplateFull } from '../lib/api'
@@ -72,8 +73,7 @@ export default function Feed() {
 
   return (
     <>
-      <Header
-        title={`Szia, ${me!.name}!`}
+      <PageHead icon={House} title={`Szia, ${me!.name}!`} eyebrow={new Date().toLocaleDateString('hu-HU', { weekday: 'long', month: 'long', day: 'numeric' })}
         right={
           <Link to="/profile" className="icon-btn relative text-zinc-300" aria-label={missing ? 'Profil (hiányzó adatok)' : 'Profil'}>
             <CircleUserRound size={24} strokeWidth={1.5} />

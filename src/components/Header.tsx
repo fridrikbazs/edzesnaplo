@@ -25,7 +25,7 @@ export function goBack(nav: ReturnType<typeof useNavigate>) {
 }
 
 /** Jelzi, ha van még fel nem töltött módosítás (pl. nincs térerő), és rövid „Mentve” jelzést ad, ha minden felment. */
-function SyncBadge() {
+export function SyncBadge() {
   const { pending } = useSyncState()
   const prev = useRef(pending)
   const [saved, setSaved] = useState(false)

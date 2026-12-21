@@ -1,6 +1,6 @@
-import { CalendarPlus } from 'lucide-react'
+import { CalendarPlus, History as HistoryIcon } from 'lucide-react'
+import { PageHead } from '../components/PageHead'
 import { useEffect, useState } from 'react'
-import Header from '../components/Header'
 import RetroSheet from '../components/RetroSheet'
 import SessionCard from '../components/SessionCard'
 import { fetchFinishedSessions } from '../lib/api'
@@ -25,8 +25,7 @@ export default function History() {
 
   return (
     <>
-      <Header
-        title="Előzmények"
+      <PageHead icon={HistoryIcon} title="Előzmények" eyebrow="Napló"
         right={<button className="btn-secondary px-3 py-2 text-sm" onClick={() => setRetro(true)}><CalendarPlus size={16} /> Utólagos</button>}
       />
       <div className="flex gap-2 overflow-x-auto p-3">

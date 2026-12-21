@@ -5,10 +5,10 @@ import { BadgesCard } from '../components/Badges'
 import { Heatmap, HeadToHead } from '../components/Compare'
 import ExerciseSelect from '../components/ExerciseSelect'
 import { DeloadCard } from '../components/Deload'
+import { PageHead, Segmented } from '../components/PageHead'
 import BodyMap, { LevelLegend } from '../components/BodyMap'
 import { RunCard } from '../components/Running'
 import { CategoryBars, WeeklyBars, WeeklyLines } from '../components/Charts'
-import Header from '../components/Header'
 import RecordsWall from '../components/RecordsWall'
 import { fetchFinishedSessions, fetchPlan } from '../lib/api'
 import { idbGet, idbSet } from '../lib/idb'
@@ -87,20 +87,13 @@ export default function Stats() {
 
   return (
     <>
-      <Header title="Statisztika" />
-      <div className="grid grid-cols-4 gap-1 p-3 pb-0">
-        {([
-          ['charts', ChartNoAxesCombined, 'Grafikon'],
-          ['body', PersonStanding, 'Izmok'],
-          ['records', Trophy, 'Rekordok'],
-          ['vs', Swords, 'Párbaj'],
-        ] as const).map(([id, Icon, label]) => (
-          <button key={id} className={`${tab === id ? 'chip-on' : 'chip'} flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs`}
-            onClick={() => setParams(id === 'charts' ? {} : { tab: id }, { replace: true })}>
-            <Icon size={16} strokeWidth={1.75} /> {label}
-          </button>
-        ))}
-      </div>
+      <PageHead icon={ChartNoAxesCombined} title="Statisztika" eyebrow="Fejlődés" />
+      <div className="p-3 pb-0"><Segmented tabs={[
+        { id: 'charts', label: 'Grafikon', icon: ChartNoAxesCombined },
+        { id: 'body', label: 'Izmok', icon: PersonStanding },
+        { id: 'records', label: 'Rekordok', icon: Trophy },
+        { id: 'vs', label: 'Párbaj', icon: Swords },
+      ]} value={tab} onChange={(id) => setParams(id === 'charts' ? {} : { tab: id }, { replace: true })} /></div>
       {err && (
         <div className="flex items-center gap-2 p-3 pb-0 text-sm">
           <p className="flex-1 text-amber-300">{sessions ? 'Nem sikerült frissíteni, a legutóbbi adatot látod.' : `Nem sikerült betölteni: ${err}`}</p>
