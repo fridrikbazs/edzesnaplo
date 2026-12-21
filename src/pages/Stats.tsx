@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { BadgesCard } from '../components/Badges'
 import { Heatmap, HeadToHead } from '../components/Compare'
+import ExerciseSelect from '../components/ExerciseSelect'
 import { DeloadCard } from '../components/Deload'
 import BodyMap, { LevelLegend } from '../components/BodyMap'
 import { RunCard } from '../components/Running'
@@ -22,7 +23,7 @@ import {
 } from '../lib/stats'
 import { analyzeMember, LEVELS, MUSCLES, profileComplete, STANDARDS, type MuscleId } from '../lib/strength'
 import { useApp } from '../lib/store'
-import type { SessionFull } from '../lib/types'
+import type { Exercise, SessionFull } from '../lib/types'
 
 const CACHE_KEY = 'stats.sessions'
 
@@ -227,6 +228,7 @@ function Charts({ sessions }: { sessions: SessionFull[] }) {
   const mine = period.filter((s) => s.member_id === me!.id)
 
   const favs = useMemo(() => favorites(sessions, me!.id), [sessions, me])
+  const favCounts = useMemo(() => new Map(favs.map((f) => [f.exerciseId, f.sessions])), [favs])
   const exerciseOptions = useMemo(() => {
     const done = new Set(sessions.filter((s) => ids.includes(s.member_id)).flatMap((s) => s.session_exercises.map((se) => se.exercise_id)))
     const rank = new Map(favs.map((f, i) => [f.exerciseId, i]))
@@ -290,9 +292,7 @@ function Charts({ sessions }: { sessions: SessionFull[] }) {
           <p className="text-sm text-zinc-500">Még nincs súlyzós gyakorlat rögzítve.</p>
         ) : (
           <>
-            <select className="w-full" value={ex?.id} onChange={(e) => setExerciseId(e.target.value)}>
-              {exerciseOptions.map((e) => <option key={e!.id} value={e!.id}>{e!.name}{e!.name_en ? ` (${e!.name_en})` : ''}</option>)}
-            </select>
+            <ExerciseSelect options={exerciseOptions as Exercise[]} value={ex ?? undefined} onChange={setExerciseId} counts={favCounts} />
             {metrics.length > 1 && (
               <div className="flex gap-2">
                 {metrics.map((k) => (

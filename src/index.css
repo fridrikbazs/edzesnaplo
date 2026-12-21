@@ -26,6 +26,9 @@
     @apply rounded-xl border border-line-2 bg-panel-2 px-3 py-2 text-base outline-none transition-colors placeholder:text-zinc-600 focus:border-accent;
   }
   .tabular { font-variant-numeric: tabular-nums; }
+  /* vízszintesen görgethető chip-sorok: ne látszódjon a görgetősáv (telefonon zavaró csík a feliratok alatt) */
+  .overflow-x-auto { scrollbar-width: none; overscroll-behavior-x: contain; }
+  .overflow-x-auto::-webkit-scrollbar { display: none; }
 }
 
 @layer components {
