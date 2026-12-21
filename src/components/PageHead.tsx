@@ -3,15 +3,16 @@ import type { ReactNode } from 'react'
 import { SyncBadge } from './Header'
 
 /** Oldal-fejléc: hero kártya halvány zöld fénnyel és nagy, halvány háttér-ikonnal. */
-export function PageHead({ icon: Icon, title, eyebrow, right }: { icon: LucideIcon; title: string; eyebrow?: string; right?: ReactNode }) {
+export function PageHead({ icon: Icon, title, eyebrow, sub, right }: { icon: LucideIcon; title: string; eyebrow?: string; sub?: string; right?: ReactNode }) {
   return (
     <section className="relative mx-3 mt-3 overflow-hidden rounded-3xl border border-line bg-panel px-4 py-5">
       <div className="pointer-events-none absolute -right-14 -top-20 h-52 w-52 rounded-full bg-accent/15 blur-3xl" />
       <Icon size={110} strokeWidth={1} className="pointer-events-none absolute -bottom-7 right-2 text-white/[0.05]" />
-      <div className="relative flex items-center gap-2">
+      <div className="relative flex items-start gap-2">
         <div className="min-w-0 flex-1">
           {eyebrow && <div className="label text-accent/80">{eyebrow}</div>}
           <h1 className="mt-0.5 truncate text-[26px] font-extrabold leading-tight">{title}</h1>
+          {sub && <p className="mt-1 pr-14 text-sm leading-snug text-zinc-400">{sub}</p>}
         </div>
         <SyncBadge />
         {right}

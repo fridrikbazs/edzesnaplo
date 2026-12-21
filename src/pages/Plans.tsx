@@ -25,13 +25,20 @@ const TABS = [
   { id: 'programs', label: 'Programok', icon: BookOpen },
 ] as const
 
+const SUB: Record<(typeof TABS)[number]['id'], string> = {
+  week: 'A heti beosztásod: melyik nap mit edzel.',
+  templates: 'Mentett edzéseid, egy bökéssel indíthatók.',
+  exercises: 'Az összes gyakorlat ábrával és technikai tippekkel.',
+  programs: 'Kész programok: átvételkor sablon és heti terv lesz belőlük.',
+}
+
 /** Tervek: heti terv, sablonok és gyakorlatkönyvtár egy helyen. */
 export default function Plans() {
   const [params, setParams] = useSearchParams()
   const tab = TABS.find((t) => t.id === params.get('tab'))?.id ?? 'week'
   return (
     <>
-      <PageHead icon={ClipboardList} title="Tervek" eyebrow="Tervezés" />
+      <PageHead icon={ClipboardList} title="Tervek" eyebrow="Tervezés" sub={SUB[tab]} />
       <div className="p-3 pb-0"><Segmented tabs={TABS as unknown as { id: string; label: string; icon: typeof CalendarDays }[]} value={tab} onChange={(id) => setParams(id === 'week' ? {} : { tab: id }, { replace: true })} /></div>
       {tab === 'week' && <WeekPlan />}
       {tab === 'templates' && <Templates />}
