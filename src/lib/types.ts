@@ -12,6 +12,8 @@ export interface Member {
   notify_prefs?: Partial<Record<NotifyKind, boolean>> | null
   /** heti futó km cél (010 SQL) */
   weekly_km_goal?: number | null
+  /** aktív futóiskola (013 SQL): { id, start: 'YYYY-MM-DD' (hétfő), weekdays } */
+  run_plan?: { id: string; start: string; weekdays?: number[] } | null
 }
 
 export type NotifyKind = 'invite' | 'reminder' | 'social' | 'activity' | 'beer' | 'weekly'
@@ -37,6 +39,8 @@ export interface TemplateExercise {
   target_sets: number
   target_reps: number | null
   target_weight_kg: number | null
+  /** szuperszett / kör csoport (012 SQL); azonos szám = egymás után, pihenő nélkül */
+  superset_group?: number | null
 }
 
 export interface Session {
@@ -51,7 +55,7 @@ export interface Session {
 
 export type Rating = 'easy' | 'ok' | 'hard'
 
-export interface SessionExercise { id: string; session_id: string; exercise_id: string; position: number; notes: string | null; rating?: Rating | null }
+export interface SessionExercise { id: string; session_id: string; exercise_id: string; position: number; notes: string | null; rating?: Rating | null; superset_group?: number | null }
 
 export interface WorkoutSet {
   id: string

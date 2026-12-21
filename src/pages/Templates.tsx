@@ -39,7 +39,8 @@ export default function Templates() {
     try {
       const nt = must(await db().from('templates').insert({ member_id: me!.id, name: t.name, notes: t.notes }).select('id').single())
       if (t.template_exercises.length)
-        must(await db().from('template_exercises').insert(t.template_exercises.map(({ exercise_id, position, target_sets, target_reps, target_weight_kg }) => ({
+        must(await db().from('template_exercises').insert(t.template_exercises.map(({ exercise_id, position, target_sets, target_reps, target_weight_kg, superset_group }) => ({
+          ...(t.template_exercises.some((x) => x.superset_group != null) ? { superset_group: superset_group ?? null } : {}),
           template_id: nt.id, exercise_id, position, target_sets, target_reps, target_weight_kg,
         }))))
       setList(await fetchTemplates())

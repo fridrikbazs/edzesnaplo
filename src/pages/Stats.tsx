@@ -11,6 +11,7 @@ import { fetchFinishedSessions, fetchPlan } from '../lib/api'
 import { idbGet, idbSet } from '../lib/idb'
 import { allDrafts } from '../lib/workout'
 import { GRADE_LABEL, summarizeWeek } from '../lib/weekly'
+import { weeklyMuscleSets, type MuscleStatus } from '../lib/muscleSets'
 import { startOfWeek } from './Feed'
 import { fmtDate, fmtKg } from '../lib/format'
 import {
@@ -150,11 +151,55 @@ function WeekCard({ sessions }: { sessions: SessionFull[] }) {
       </div>
       <p className="text-xs text-zinc-400">{sum.text}</p>
       <p className="text-sm text-zinc-200">{sum.verdict}</p>
+      <MuscleWeekBars sessions={sessions} prev={prev} />
       <div className="flex gap-1.5 pt-1">
         <button className={`${!prev ? 'chip-on' : 'chip'} text-xs`} onClick={() => setPrev(false)}>Ez a hét</button>
         <button className={`${prev ? 'chip-on' : 'chip'} text-xs`} onClick={() => setPrev(true)}>Múlt hét</button>
       </div>
     </section>
+  )
+}
+
+const BAR: Record<MuscleStatus, string> = { none: 'bg-zinc-700', low: 'bg-amber-400', ok: 'bg-accent', high: 'bg-red-400' }
+
+/** Heti munkasorozatok izomcsoportonként, az ajánlott sávval (halvány zöld mező). */
+function MuscleWeekBars({ sessions, prev }: { sessions: SessionFull[]; prev: boolean }) {
+  const { me, exerciseById } = useApp()
+  const rows = useMemo(() => {
+    const ws = startOfWeek()
+    if (prev) ws.setDate(ws.getDate() - 7)
+    return weeklyMuscleSets(sessions, me!.id, exerciseById, ws)
+  }, [sessions, me, exerciseById, prev])
+  if (!rows.some((r) => r.sets > 0)) return null
+  const scale = Math.max(32, ...rows.map((r) => r.sets + 2))
+  const low = rows.filter((r) => r.status === 'low' || (r.status === 'none' && r.min > 0))
+  const high = rows.filter((r) => r.status === 'high')
+  return (
+    <div className="space-y-1.5 border-t border-line pt-2">
+      <div className="flex items-baseline justify-between">
+        <span className="label">Sorozatok izomcsoportonként</span>
+        <span className="text-[10px] text-zinc-500">zöld sáv = ajánlott</span>
+      </div>
+      {rows.map((r) => (
+        <div key={r.id} className="flex items-center gap-2 text-xs">
+          <span className="w-16 shrink-0 text-zinc-300">{r.label}</span>
+          <div className="relative h-3 flex-1 overflow-hidden rounded-full bg-white/5">
+            {r.max > 0 && <div className="absolute inset-y-0 bg-accent/15" style={{ left: `${(r.min / scale) * 100}%`, width: `${((r.max - r.min) / scale) * 100}%` }} />}
+            <div className={`absolute inset-y-0.5 left-0 rounded-full ${BAR[r.status]}`} style={{ width: `${Math.min(100, (r.sets / scale) * 100)}%` }} />
+          </div>
+          <span className={`w-14 shrink-0 text-right tabular ${r.status === 'low' ? 'text-amber-300' : r.status === 'high' ? 'text-red-300' : r.status === 'ok' ? 'text-accent' : 'text-zinc-500'}`}>
+            {r.sets.toLocaleString('hu-HU')}{r.min > 0 && <span className="text-zinc-600">/{r.min}+</span>}
+          </span>
+        </div>
+      ))}
+      {(low.length > 0 || high.length > 0) && (
+        <p className="pt-0.5 text-xs text-zinc-400">
+          {low.length > 0 && <>{prev ? 'Elmaradt' : 'Még kevés'}: {low.map((r) => r.label.toLowerCase()).join(', ')}. </>}
+          {high.length > 0 && <>Sok: {high.map((r) => r.label.toLowerCase()).join(', ')} (nehéz kipihenni).</>}
+        </p>
+      )}
+      <p className="text-[10px] text-zinc-600">A segítő izom fél sorozatot kap (pl. fekvenyomásnál a tricepsz).</p>
+    </div>
   )
 }
 

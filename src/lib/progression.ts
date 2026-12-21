@@ -2,8 +2,8 @@
  * Súly- és ismétlésajánlás a legutóbbi alkalom és a nehézség-értékelés alapján.
  *
  * - nincs értékelés: ugyanaz, mint legutóbb
- * - megfelelő: kis előrelépés (kb. +1 ismétlés; 12 fölött nagyobb súly, kevesebb ismétlés)
- * - könnyű: nagyobb súly, hozzá igazított ismétlésszám
+ * - megfelelő: marad ugyanaz a súly és ismétlésszám
+ * - könnyű: kis előrelépés (+1 ismétlés; 12 fölött nagyobb súly, kevesebb ismétlés)
  * - nehéz: kisebb súly, több ismétlés
  * Az ismétlésszámot a becsült 1RM-ből (Epley) számoljuk vissza, így a súly és az ismétlés együtt mozog.
  */
@@ -47,10 +47,11 @@ export function recommend(ex: Exercise, base: WorkoutSet[], rating: Rating | nul
   }
 
   // nincs értékelés: pontosan ugyanaz, mint legutóbb
-  if (!rating || ex.tracking_type === 'distance_time') {
+  // megfelelő: szintén ugyanaz (sorozatonként), csak más felirattal
+  if (!rating || rating === 'ok' || ex.tracking_type === 'distance_time') {
     const all = done.map(values)
     const out = Array.from({ length: Math.max(n, 1) }, (_, i) => all[i] ?? all[all.length - 1])
-    return { sets: out, note: 'Mint legutóbb' }
+    return { sets: out, note: rating === 'ok' ? 'Megfelelő volt: maradunk' : 'Mint legutóbb' }
   }
 
   switch (ex.tracking_type) {
@@ -64,26 +65,21 @@ export function recommend(ex: Exercise, base: WorkoutSet[], rating: Rating | nul
       // segítő gépen a súly segítség: könnyűnél kevesebb, nehéznél több kell
       if (/segítő|assisted/i.test(`${ex.name} ${ex.name_en ?? ''}`)) {
         const w2 = rating === 'easy' ? Math.max(0, w - step) : rating === 'hard' ? w + step : w
-        const r2 = rating === 'ok' ? r + 1 : r
-        const note = rating === 'easy' ? `Könnyű volt: −${step.toLocaleString('hu-HU')} kg segítség` : rating === 'hard' ? `Nehéz volt: +${step.toLocaleString('hu-HU')} kg segítség` : 'Megfelelő volt: +1 ismétlés'
-        return { sets: withWarm({ reps: r2, weight_kg: round(w2), distance_m: null, duration_s: null, is_warmup: false }), note }
+        const note = rating === 'easy' ? `Könnyű volt: −${step.toLocaleString('hu-HU')} kg segítség` : rating === 'hard' ? `Nehéz volt: +${step.toLocaleString('hu-HU')} kg segítség` : 'Megfelelő volt: maradunk'
+        return { sets: withWarm({ reps: r, weight_kg: round(w2), distance_m: null, duration_s: null, is_warmup: false }), note }
       }
       const cur = e1(w, r)
       let w2 = w
       let r2 = r
       let note = 'Mint legutóbb'
       if (rating === 'easy') {
-        w2 = w + step
-        r2 = clamp(repsAt(cur * 1.04, w2), Math.max(3, r - 3), 20)
-        note = `Könnyű volt: +${step.toLocaleString('hu-HU')} kg`
-      } else if (rating === 'ok') {
         r2 = clamp(repsAt(cur * 1.02, w), r, r + 2)
         if (r2 === r) r2 = r + 1
-        note = 'Megfelelő volt: +1 ismétlés'
+        note = 'Könnyű volt: +1 ismétlés'
         if (r2 > Math.max(12, r)) {
           w2 = w + step
           r2 = clamp(repsAt(cur * 1.02, w2), 3, 20)
-          note = `Megfelelő volt: +${step.toLocaleString('hu-HU')} kg`
+          note = `Könnyű volt: +${step.toLocaleString('hu-HU')} kg`
         }
       } else if (rating === 'hard') {
         w2 = Math.max(step, w - step)
@@ -94,13 +90,13 @@ export function recommend(ex: Exercise, base: WorkoutSet[], rating: Rating | nul
     }
     case 'reps': {
       const top = [...work].sort((a, b) => (b.reps ?? 0) - (a.reps ?? 0))[0]
-      const d = rating === 'easy' ? 2 : rating === 'ok' ? 1 : rating === 'hard' ? -1 : 0
-      const note = d > 0 ? `+${d} ismétlés` : d < 0 ? 'Nehéz volt: −1 ismétlés' : 'Mint legutóbb'
+      const d = rating === 'easy' ? 1 : rating === 'hard' ? -1 : 0
+      const note = d > 0 ? 'Könnyű volt: +1 ismétlés' : d < 0 ? 'Nehéz volt: −1 ismétlés' : 'Mint legutóbb'
       return { sets: withWarm({ ...values(top), reps: Math.max(1, (top.reps ?? 0) + d) }), note }
     }
     case 'time': {
       const top = [...work].sort((a, b) => (b.duration_s ?? 0) - (a.duration_s ?? 0))[0]
-      const f = rating === 'easy' ? 1.1 : rating === 'ok' ? 1.05 : rating === 'hard' ? 0.9 : 1
+      const f = rating === 'easy' ? 1.05 : rating === 'hard' ? 0.9 : 1
       const dur = Math.round(((top.duration_s ?? 0) * f) / 5) * 5
       return { sets: withWarm({ ...values(top), duration_s: dur }), note: f === 1 ? 'Mint legutóbb' : f > 1 ? 'Kicsit hosszabban' : 'Kicsit rövidebben' }
     }

@@ -1,6 +1,6 @@
 import { confirmDialog } from '../components/Dialogs'
 import {
-  CalendarDays, CalendarRange, ChevronLeft, ChevronRight, CircleCheck, ClipboardList, Copy, Dumbbell, List, Pencil, Play, Plus, Sparkles, Trash2, X,
+  BookOpen, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, CircleCheck, ClipboardList, Copy, Dumbbell, List, Pencil, Play, Plus, Sparkles, Trash2, X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -16,11 +16,13 @@ import type { SessionFull } from '../lib/types'
 import { startOfWeek } from './Feed'
 import Exercises from './Exercises'
 import Templates from './Templates'
+import Programs from '../components/Programs'
 
 const TABS = [
   { id: 'week', label: 'Heti terv', icon: CalendarDays },
   { id: 'templates', label: 'Sablonok', icon: ClipboardList },
   { id: 'exercises', label: 'Gyakorlatok', icon: Dumbbell },
+  { id: 'programs', label: 'Programok', icon: BookOpen },
 ] as const
 
 /** Tervek: heti terv, sablonok és gyakorlatkönyvtár egy helyen. */
@@ -30,16 +32,17 @@ export default function Plans() {
   return (
     <>
       <Header title="Tervek" />
-      <div className="grid grid-cols-3 gap-1 p-3 pb-0">
+      <div className="grid grid-cols-4 gap-1 p-3 pb-0">
         {TABS.map((t) => (
-          <button key={t.id} className={`${tab === t.id ? 'chip-on' : 'chip'} flex items-center justify-center gap-1.5 py-2`} onClick={() => setParams(t.id === 'week' ? {} : { tab: t.id }, { replace: true })}>
-            <t.icon size={15} strokeWidth={1.75} /> {t.label}
+          <button key={t.id} className={`${tab === t.id ? 'chip-on' : 'chip'} flex flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1.5 text-xs`} onClick={() => setParams(t.id === 'week' ? {} : { tab: t.id }, { replace: true })}>
+            <t.icon size={16} strokeWidth={1.75} /> {t.label}
           </button>
         ))}
       </div>
       {tab === 'week' && <WeekPlan />}
       {tab === 'templates' && <Templates />}
       {tab === 'exercises' && <Exercises />}
+      {tab === 'programs' && <Programs />}
     </>
   )
 }

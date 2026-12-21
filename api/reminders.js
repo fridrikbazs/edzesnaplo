@@ -4,7 +4,7 @@
 // Minden emlékeztető egyszer megy ki (reminder_log).
 // Ugyanez a futás intézi a csapat-eseményeket is (_events.js): edzés vége + rekordok,
 // sörszámláló, esti figyelmeztetés, heti összefoglaló.
-import { checkCode, dbConfigured, rest, restJson, sendPush } from './_lib.js'
+import { checkCode, dbConfigured, rest, restJson, sendPushDetailed } from './_lib.js'
 import { claim, hhmm, local, runEvents } from './_events.js'
 
 const MORNING = 7 * 60
@@ -57,6 +57,11 @@ export async function buildEvents(code, now = new Date()) {
   return { today, events, name }
 }
 
+/** Ha egy eszközre sem ment ki (csak hiba volt), a következő futás újra megpróbálja. */
+async function retryLater(code, key, r) {
+  if (r.failed > 0 && r.sent === 0) await rest(`reminder_log?key=eq.${encodeURIComponent(key)}`, code, { method: 'DELETE' })
+}
+
 function describe(e, me, name) {
   const others = e.people.filter((x) => x !== me).map(name)
   return `${e.title}${e.min != null ? ` ${hhmm(e.min)}` : ''}${others.length ? ` · ${others.join(', ')}` : ''}`
@@ -79,25 +84,28 @@ export default async function handler(req, res) {
 
       if (today.min >= MORNING && today.min < MORNING_UNTIL && list.some((e) => e.min == null || e.min > today.min)
         && await claim(code, `am|${member}|${today.date}`)) {
-        const sent = await sendPush(code, [member], {
+        const r = await sendPushDetailed(code, [member], {
           kind: 'reminder',
           title: 'Ma edzésnap!',
           body: list.map((e) => describe(e, member, name)).join(' • '),
         })
-        out.push({ member, kind: 'morning', sent })
+        await retryLater(code, `am|${member}|${today.date}`, r)
+        out.push({ member, kind: 'morning', sent: r.sent, failed: r.failed })
       }
 
       for (const e of list) {
         if (e.min == null) continue
         const left = e.min - today.min
         if (left > BEFORE || left <= BEFORE - WINDOW) continue
-        if (!(await claim(code, `pre|${member}|${e.key}|${today.date}`))) continue
-        const sent = await sendPush(code, [member], {
+        const key = `pre|${member}|${e.key}|${today.date}`
+        if (!(await claim(code, key))) continue
+        const r = await sendPushDetailed(code, [member], {
           kind: 'reminder',
           title: left >= 55 ? '1 óra múlva edzés' : `${left} perc múlva edzés`,
           body: describe(e, member, name),
         })
-        out.push({ member, kind: 'before', key: e.key, sent })
+        await retryLater(code, key, r)
+        out.push({ member, kind: 'before', key: e.key, sent: r.sent, failed: r.failed })
       }
     }
     const errors = await runEvents(code, now, today, out)

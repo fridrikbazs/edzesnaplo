@@ -1,5 +1,7 @@
+import { CalendarPlus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import Header from '../components/Header'
+import RetroSheet from '../components/RetroSheet'
 import SessionCard from '../components/SessionCard'
 import { fetchFinishedSessions } from '../lib/api'
 import { useSocial } from '../lib/social'
@@ -12,6 +14,7 @@ export default function History() {
   const [limit, setLimit] = useState(30)
   const [list, setList] = useState<SessionFull[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [retro, setRetro] = useState(false)
 
   const { get, toggle } = useSocial((list ?? []).map((s) => s.id), me!.id)
 
@@ -22,7 +25,10 @@ export default function History() {
 
   return (
     <>
-      <Header title="Előzmények" />
+      <Header
+        title="Előzmények"
+        right={<button className="btn-secondary px-3 py-2 text-sm" onClick={() => setRetro(true)}><CalendarPlus size={16} /> Utólagos</button>}
+      />
       <div className="flex gap-2 overflow-x-auto p-3">
         <button className={who === null ? 'chip-on' : 'chip'} onClick={() => setWho(null)}>Mindenki</button>
         {members.map((m) => (
@@ -38,6 +44,7 @@ export default function History() {
           <button className="btn-secondary w-full" onClick={() => setLimit(limit + 30)}>Továbbiak</button>
         )}
       </div>
+      {retro && <RetroSheet onClose={() => setRetro(false)} />}
     </>
   )
 }

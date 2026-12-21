@@ -3,13 +3,17 @@
  * azonnal, a szerverre pedig az outbox viszi fel a módosításokat.
  */
 import { useSyncExternalStore } from 'react'
+import { normalize, toggleLink } from './superset'
 import { enqueue, hasPendingFor, onDrained } from './outbox'
 import { fetchSessionFull } from './api'
 import type { SetValues } from './progression'
 import type { Exercise, Rating, SessionFull, Template, TemplateExercise, WorkoutSet } from './types'
 
-/** Helyi sorozat: az `auto` jelzi, hogy az értéket a „Mint legutóbb” töltötte ki, még nem erősítették meg. */
-export type DraftSet = WorkoutSet & { auto?: boolean }
+/**
+ * Helyi sorozat: az `auto` jelzi, hogy az értéket a „Mint legutóbb” töltötte ki, még nem erősítették meg.
+ * A `manual` jelzi, hogy a felhasználó kézzel írt bele (akár ki is törölte): ezt az automatikus kitöltés nem írja felül.
+ */
+export type DraftSet = WorkoutSet & { auto?: boolean; manual?: boolean }
 export type DraftExercise = Omit<SessionFull['session_exercises'][number], 'sets'> & {
   sets: DraftSet[]
   /** Sablonból jövő célérték (csak helyben, tippnek). */
@@ -21,6 +25,8 @@ export type Draft = Omit<SessionFull, 'session_exercises'> & {
   session_exercises: DraftExercise[]
   /** befejezett edzés utólagos szerkesztése folyik (csak helyben) */
   editing?: boolean
+  /** utólag felvitt (elfelejtett) edzés: már befejezettként jön létre (csak helyben) */
+  retro?: boolean
 }
 
 const PREFIX = 'edzesnaplo.draft.'
@@ -107,7 +113,7 @@ export async function loadDraft(id: string): Promise<Draft | null> {
   return s
 }
 
-const stripSet = ({ auto: _a, ...s }: DraftSet) => s
+const stripSet = ({ auto: _a, manual: _m, ...s }: DraftSet) => s
 const hasValues = (x: WorkoutSet) => x.reps != null || x.distance_m != null || x.duration_s != null
 const seRow = (se: DraftExercise) => ({ id: se.id, session_id: se.session_id, exercise_id: se.exercise_id, position: se.position, notes: se.notes })
 
@@ -133,6 +139,8 @@ export function startLocalSession(memberId: string, opts: {
   template?: TemplateWithExercises
   exercise?: Exercise
   repeat?: SessionFull
+  /** utólagos felvitel: a megadott időszakra, már befejezettként (szerkesztő módban nyílik meg) */
+  at?: { start: Date; end: Date }
 } = {}): string {
   const id = newId()
   const name = opts.template?.name ?? opts.exercise?.name ?? opts.repeat?.name ?? 'Edzés'
@@ -141,36 +149,66 @@ export function startLocalSession(memberId: string, opts: {
     member_id: memberId,
     template_id: opts.template?.id ?? opts.repeat?.template_id ?? null,
     name,
-    started_at: new Date().toISOString(),
-    finished_at: null,
+    started_at: (opts.at?.start ?? new Date()).toISOString(),
+    finished_at: opts.at ? opts.at.end.toISOString() : null,
     notes: null,
     session_exercises: [],
+    ...(opts.at ? { editing: true, retro: true } : {}),
   }
-  const addSE = (exerciseId: string, sets: (seId: string) => DraftSet[], target?: DraftExercise['target']) => {
+  const addSE = (exerciseId: string, sets: (seId: string) => DraftSet[], target?: DraftExercise['target'], group?: number | null) => {
     const seId = newId()
-    d.session_exercises.push({ id: seId, session_id: id, exercise_id: exerciseId, position: d.session_exercises.length, notes: null, sets: sets(seId), target })
+    d.session_exercises.push({ id: seId, session_id: id, exercise_id: exerciseId, position: d.session_exercises.length, notes: null, sets: sets(seId), target, superset_group: group ?? null })
   }
   if (opts.template) {
     for (const te of [...opts.template.template_exercises].sort((a, b) => a.position - b.position))
       addSE(te.exercise_id, (seId) => Array.from({ length: Math.max(1, te.target_sets) }, (_, k) => emptySet(seId, k + 1)),
-        { reps: te.target_reps, kg: te.target_weight_kg })
+        { reps: te.target_reps, kg: te.target_weight_kg }, te.superset_group)
   } else if (opts.repeat) {
     for (const se of opts.repeat.session_exercises)
       addSE(se.exercise_id, (seId) => {
         const src = se.sets.filter((x) => x.done)
         return (src.length ? src : [undefined]).map((x, k) => emptySet(seId, k + 1, x, Boolean(x)))
-      })
+      }, undefined, se.superset_group)
   } else if (opts.exercise) {
     addSE(opts.exercise.id, (seId) => [emptySet(seId, 1)])
   }
   put(d)
-  const { session_exercises, ...session } = d
+  const { session_exercises, editing: _e, retro: _r, ...session } = d
+  // utólagos edzésről ne menjen „X most edzett” értesítés: előre lefoglaljuk a kulcsát
+  if (opts.at) enqueue({ kind: 'insert', table: 'reminder_log', rows: [{ key: `fin|${id}` }], conflict: 'key', sessionId: id })
   enqueue({ kind: 'insert', table: 'sessions', rows: [session], sessionId: id })
   if (session_exercises.length) {
     enqueue({ kind: 'insert', table: 'session_exercises', rows: session_exercises.map(seRow), sessionId: id })
     enqueue({ kind: 'insert', table: 'sets', rows: session_exercises.flatMap((se) => se.sets.map(stripSet)), sessionId: id })
+    const groups = normalize(session_exercises.map((x) => x.superset_group))
+    session_exercises.forEach((se, i) => {
+      se.superset_group = groups[i]
+      if (groups[i] != null) enqueue({ kind: 'update', table: 'session_exercises', ids: [se.id], patch: { superset_group: groups[i] }, sessionId: id })
+    })
+    put(d)
   }
   return id
+}
+
+/**
+ * Szuperszett-csoportok beállítása; csak a megváltozott sorokat küldi fel, külön frissítésként
+ * (így ha a 012-es SQL még nincs lefuttatva, legfeljebb a csoportosítás nem mentődik a szerverre).
+ */
+function regroup(d: Draft, sessionId: string, groups: (number | null)[]) {
+  d.session_exercises.forEach((se, i) => {
+    const g = groups[i] ?? null
+    if ((se.superset_group ?? null) === g) return
+    se.superset_group = g
+    enqueue({ kind: 'update', table: 'session_exercises', ids: [se.id], patch: { superset_group: g }, sessionId })
+  })
+}
+
+/** Az i. és i+1. gyakorlat összekapcsolása szuperszetté / körré, vagy szétválasztása. */
+export function toggleSuperset(sessionId: string, index: number) {
+  mutate(sessionId, (d) => {
+    regroup(d, sessionId, toggleLink(d.session_exercises.map((x) => x.superset_group), index))
+    return d
+  })
 }
 
 function mutate(id: string, fn: (d: Draft) => Draft) {
@@ -199,6 +237,7 @@ export function removeExercise(sessionId: string, seId: string): (() => void) | 
   mutate(sessionId, (d) => {
     d.session_exercises = d.session_exercises.filter((x) => x.id !== seId)
     enqueue({ kind: 'delete', table: 'session_exercises', ids: [seId], sessionId })
+    regroup(d, sessionId, normalize(d.session_exercises.map((x) => x.superset_group)))
     return d
   })
   return () => mutate(sessionId, (d) => {
@@ -207,6 +246,8 @@ export function removeExercise(sessionId: string, seId: string): (() => void) | 
     enqueue({ kind: 'insert', table: 'session_exercises', rows: [seRow(removed)], sessionId })
     if (removed.sets.length) enqueue({ kind: 'insert', table: 'sets', rows: removed.sets.map(stripSet), sessionId })
     for (const x of d.session_exercises) enqueue({ kind: 'update', table: 'session_exercises', ids: [x.id], patch: { position: x.position }, sessionId })
+    if (removed.superset_group != null) enqueue({ kind: 'update', table: 'session_exercises', ids: [removed.id], patch: { superset_group: removed.superset_group }, sessionId })
+    regroup(d, sessionId, normalize(d.session_exercises.map((x) => x.superset_group)))
     return d
   })
 }
@@ -221,6 +262,7 @@ export function moveExercise(sessionId: string, seId: string, dir: -1 | 1) {
     d.session_exercises.forEach((x, k) => (x.position = k))
     for (const x of [d.session_exercises[i], d.session_exercises[j]])
       enqueue({ kind: 'update', table: 'session_exercises', ids: [x.id], patch: { position: x.position }, sessionId })
+    regroup(d, sessionId, normalize(d.session_exercises.map((x) => x.superset_group)))
     return d
   })
 }
@@ -237,13 +279,15 @@ export function addSet(sessionId: string, seId: string) {
   })
 }
 
-export function updateSet(sessionId: string, setId: string, patch: Partial<WorkoutSet>) {
+/** typed: a felhasználó gépelte (vagy törölte) az értéket, onnantól az automatikus kitöltés nem nyúl hozzá. */
+export function updateSet(sessionId: string, setId: string, patch: Partial<WorkoutSet>, typed = false) {
   mutate(sessionId, (d) => {
     for (const se of d.session_exercises)
       for (const s of se.sets)
         if (s.id === setId) {
           Object.assign(s, patch)
           delete s.auto
+          if (typed) s.manual = true
         }
     return d
   })
@@ -263,7 +307,7 @@ export function propagateValues(sessionId: string, setId: string) {
       if (src.is_warmup || !hasValues(src)) return d
       const v = { reps: src.reps, weight_kg: src.weight_kg, distance_m: src.distance_m, duration_s: src.duration_s }
       for (const s of se.sets.slice(i + 1)) {
-        if (s.done || s.is_warmup || (!s.auto && hasValues(s))) continue
+        if (s.done || s.is_warmup || s.manual || (!s.auto && hasValues(s))) continue
         Object.assign(s, v, { auto: true })
         enqueue({ kind: 'update', table: 'sets', ids: [s.id], patch: { ...v }, sessionId })
       }
@@ -308,7 +352,7 @@ export function fillFromPrevious(sessionId: string, seId: string, prev: WorkoutS
         se.sets.push(n)
         inserts.push(n)
       } else if (!s.done) {
-        Object.assign(s, values, { auto: true })
+        Object.assign(s, values, { auto: true, manual: undefined })
         enqueue({ kind: 'update', table: 'sets', ids: [s.id], patch: values, sessionId })
       }
     })
@@ -337,7 +381,7 @@ export function applyValues(sessionId: string, seId: string, values: SetValues[]
         inserts.push(n)
         return
       }
-      if (s.done || (!s.auto && hasValues(s))) return
+      if (s.done || s.manual || (!s.auto && hasValues(s))) return
       Object.assign(s, v, { auto: true })
       enqueue({ kind: 'update', table: 'sets', ids: [s.id], patch: { ...v }, sessionId })
     })
