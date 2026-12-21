@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Check, ChevronDown, ChevronUp, EllipsisVertical, History as HistoryIcon, Link2, Timer, Trash2, Trophy, Unlink, X } from 'lucide-react'
+import { ArrowLeftRight, Check, ChevronDown, ChevronUp, EllipsisVertical, History as HistoryIcon, Lightbulb, Link2, Timer, Trash2, Trophy, Unlink, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { choose, confirmDialog, toast as showToast } from '../components/Dialogs'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
@@ -6,6 +6,7 @@ import ExercisePicker from '../components/ExercisePicker'
 import Header from '../components/Header'
 import RestTimer, { startRest, stopRest } from '../components/RestTimer'
 import SubstituteSheet from '../components/SubstituteSheet'
+import { TipsSheet } from '../components/TipsCard'
 import { describeSet, fmtDuration, parseDuration, parseNum } from '../lib/format'
 import { RATING_LABEL, recommend } from '../lib/progression'
 import { blockLabel, blocks } from '../lib/superset'
@@ -257,6 +258,7 @@ function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onEr
   noRest?: boolean
 }) {
   const [tip, setTip] = useState(() => showWarmupTip && !localStorage.getItem(WARMUP_TIP))
+  const [tips, setTips] = useState(false)
   function remove() {
     const undo = removeExercise(sessionId, se.id)
     if (undo) showToast(`${ex.name} törölve.`, { action: { label: 'Visszavonás', run: undo } })
@@ -304,6 +306,10 @@ function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onEr
         <button className="chip flex items-center gap-1.5 text-xs" onClick={onSwap} aria-label="Gyakorlat cseréje">
           <ArrowLeftRight size={13} /> Helyettesítés
         </button>
+        <button className="chip flex items-center gap-1.5 text-xs" onClick={() => setTips(true)} aria-label="Technikai tippek">
+          <Lightbulb size={13} /> Technika
+        </button>
+        {tips && <TipsSheet ex={ex} onClose={() => setTips(false)} />}
         {canFill && (
           <button className="chip flex items-center gap-1.5 text-xs" onClick={() => fillFromPrevious(sessionId, se.id, prev)}>
             <HistoryIcon size={13} /> Mint legutóbb

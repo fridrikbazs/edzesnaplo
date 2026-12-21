@@ -3,6 +3,8 @@ import { Suspense, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import BodyMap from '../components/BodyMap'
 import ExerciseFigure from '../components/ExerciseFigure'
+import { TipsList } from '../components/TipsCard'
+import { tipsFor } from '../lib/tips'
 import Header from '../components/Header'
 import { groupOf, howTo, targetsOf } from '../lib/anatomy'
 import { lazyRetry } from '../lib/lazy'
@@ -71,6 +73,7 @@ export default function ExerciseDetail() {
             {howTo(ex) && <p className="text-sm text-zinc-300">{howTo(ex)}</p>}
           </div>
         </div>
+        {tipsFor(ex) && <section className="card p-3"><h2 className="mb-2 font-semibold">Technika</h2><TipsList ex={ex} /></section>}
         <div className="flex gap-2 overflow-x-auto">
           {members.map((m) => (
             <button key={m.id} className={who === m.id ? 'chip-on' : 'chip'} onClick={() => setWho(m.id)}>{m.name}</button>

@@ -12,6 +12,8 @@ export interface Member {
   notify_prefs?: Partial<Record<NotifyKind, boolean>> | null
   /** heti futó km cél (010 SQL) */
   weekly_km_goal?: number | null
+  /** aktív futóiskola (013 SQL): { id, start: 'YYYY-MM-DD' (hétfő), weekdays } */
+  run_plan?: { id: string; start: string; weekdays?: number[] } | null
 }
 
 export type NotifyKind = 'invite' | 'reminder' | 'social' | 'activity' | 'beer' | 'weekly'

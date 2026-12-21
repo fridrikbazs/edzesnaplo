@@ -2,6 +2,7 @@ import { CalendarCheck, CircleCheck, CircleUserRound, Flame, Footprints, Heart, 
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BeerCard } from '../components/Beer'
+import { RunPlanCard } from '../components/Programs'
 import Header from '../components/Header'
 import { InviteSheet, InvitesCard } from '../components/Invites'
 import SessionCard, { sessionStats } from '../components/SessionCard'
@@ -77,6 +78,8 @@ export default function Feed() {
         <LiveCard />
 
         {!active && <TodayCard sessions={sessions ?? []} onInvite={setInvite} />}
+
+        {me!.run_plan && <RunPlanCard />}
 
         <button className="card flex w-full items-center gap-3 py-3 text-left active:bg-white/5" onClick={() => setLogging(true)}>
           <Footprints size={20} className="shrink-0 text-accent" strokeWidth={1.75} />
@@ -208,6 +211,8 @@ function TodayCard({ sessions, onInvite }: { sessions: SessionFull[]; onInvite: 
   }, [me])
 
   if (plan === undefined) return null
+  // futótervvel a futókártya a „mai teendő”, nem kell a heti terv ajánlója
+  if ((!plan || !plan.plan_days.length) && me!.run_plan) return null
   if (!plan || !plan.plan_days.length)
     return (
       <Link to="/plan" className="card flex items-center gap-3 active:bg-white/5">
