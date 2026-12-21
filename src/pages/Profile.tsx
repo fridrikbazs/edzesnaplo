@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { readCache, withCache } from '../lib/cache'
 import { fetchSessionDates } from '../lib/api'
 import { weekStreak } from '../lib/stats'
+import { missingBasics } from '../lib/strength'
 import Header from '../components/Header'
 import { parseNum } from '../lib/format'
 import { exportCsv, exportJson } from '../lib/export'
@@ -50,7 +51,8 @@ export default function Profile() {
 
   const bmi = parseNum(height) && parseNum(weight) ? parseNum(weight)! / (parseNum(height)! / 100) ** 2 : null
   const age = me!.birth_year ? new Date().getFullYear() - me!.birth_year : null
-  const [editing, setEditing] = useState(!me!.sex || !me!.body_weight_kg)
+  const missing = missingBasics(me!)
+  const [editing, setEditing] = useState(missing.length > 0)
   const [params, setParams] = useSearchParams()
   const tab = (TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'body') as TabId
   const [dates, setDates] = useState<{ member_id: string; started_at: string }[] | null>(() => readCache('dates'))
@@ -87,6 +89,12 @@ export default function Profile() {
             <Fact label="Kor" value={age ? String(age) : '–'} unit="év" />
             <Fact label="BMI" value={bmi ? bmi.toLocaleString('hu-HU', { maximumFractionDigits: 1 }) : '–'} />
           </div>
+          {missing.length > 0 && (
+            <p className="relative mt-3 flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-xs text-amber-200">
+              <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-amber-400 text-[11px] font-black text-black">!</span>
+              Hiányzik: {missing.join(', ')}. Ezekből számoljuk az erőszintedet, a relatív erőt és a pulzuszónákat.
+            </p>
+          )}
           {editing && (
             <div className="relative mt-4 space-y-3 border-t border-line pt-4">
               <div className="grid grid-cols-2 gap-2">

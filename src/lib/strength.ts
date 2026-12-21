@@ -159,6 +159,16 @@ export function profileComplete(m: Member): boolean {
   return Boolean(m.body_weight_kg && m.sex)
 }
 
+/** Hiányzó alapadatok (nem, testsúly, magasság, születési év): ilyenkor felkiáltójel jelzi a Profil gombon. */
+export function missingBasics(m: Member): string[] {
+  const out: string[] = []
+  if (!m.sex) out.push('nem')
+  if (!m.body_weight_kg) out.push('testsúly')
+  if (!m.height_cm) out.push('magasság')
+  if (!m.birth_year) out.push('születési év')
+  return out
+}
+
 /** Egy tag izomcsoportonkénti szintje a teljes edzéstörténete alapján. */
 export function analyzeMember(
   m: Member,
