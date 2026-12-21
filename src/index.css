@@ -8,6 +8,8 @@
   --color-line: rgb(255 255 255 / 0.07);
   --color-line-2: rgb(255 255 255 / 0.12);
   --color-accent: #34d399;
+  /* kiegészítő szín: adatok, címkék, kiemelések (a zöld marad a gomboké és a „jó” állapoté) */
+  --color-accent-2: #a78bfa;
 }
 
 @layer base {
@@ -34,6 +36,7 @@
   .card { @apply rounded-2xl border border-line bg-panel p-4; }
   .chip { @apply rounded-full border border-line-2 px-3 py-1 text-sm whitespace-nowrap text-zinc-300 transition; }
   .chip-on { @apply rounded-full border border-accent/60 bg-accent/10 px-3 py-1 text-sm whitespace-nowrap text-accent transition; }
+  .chip-2-on { @apply rounded-full border border-accent-2/60 bg-accent-2/10 px-3 py-1 text-sm whitespace-nowrap text-accent-2 transition; }
   .label { @apply text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-500; }
   .icon-btn { @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-zinc-500 transition active:bg-white/5; }
 }

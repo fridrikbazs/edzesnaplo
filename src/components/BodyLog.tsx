@@ -33,7 +33,7 @@ const fmt = (n: number | null | undefined, d = 1) => (n == null ? '–' : Number
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 /** Egyszerű vonaldiagram (SVG) egy mérésre. */
-function Spark({ points, color = '#34d399' }: { points: { x: number; y: number }[]; color?: string }) {
+function Spark({ points, color = '#a78bfa' }: { points: { x: number; y: number }[]; color?: string }) {
   if (points.length < 2) return null
   const xs = points.map((p) => p.x), ys = points.map((p) => p.y)
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
@@ -69,7 +69,7 @@ export function BodyLogCard() {
   return (
     <section className="card space-y-3">
       <div className="flex items-center gap-2">
-        <Ruler size={18} className="text-accent" />
+        <Ruler size={18} className="text-accent-2" />
         <h2 className="flex-1 font-semibold">Testsúly és körméretek</h2>
         <button className="chip flex items-center gap-1 text-xs" onClick={() => setAdding(true)}><Plus size={13} /> Mérés</button>
       </div>
@@ -77,7 +77,7 @@ export function BodyLogCard() {
       {has.length > 0 && (
         <>
           <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1">
-            {has.map((x) => <button key={x.k} className={`${metric === x.k ? 'chip-on' : 'chip'} shrink-0 text-xs`} onClick={() => setMetric(x.k)}>{x.label}</button>)}
+            {has.map((x) => <button key={x.k} className={`${metric === x.k ? 'chip-2-on' : 'chip'} shrink-0 text-xs`} onClick={() => setMetric(x.k)}>{x.label}</button>)}
           </div>
           {last && (
             <div className="flex items-baseline gap-2">
@@ -140,7 +140,7 @@ function BodyLogSheet({ onClose, onSaved }: { onClose: () => void; onSaved: (wei
     <div className="fixed inset-0 z-40 flex flex-col justify-end bg-black/70" onClick={onClose}>
       <div className="mx-auto max-h-[90dvh] w-full max-w-xl space-y-3 overflow-y-auto rounded-t-3xl border-t border-line-2 bg-panel p-4" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 16px)' }} onClick={(e) => e.stopPropagation()}>
         <div className="mx-auto h-1 w-10 rounded-full bg-zinc-700" />
-        <h2 className="flex items-center gap-2 text-lg font-semibold"><Ruler size={18} className="text-accent" /> Új mérés</h2>
+        <h2 className="flex items-center gap-2 text-lg font-semibold"><Ruler size={18} className="text-accent-2" /> Új mérés</h2>
         <label className="block space-y-1"><span className="label block">Nap</span>
           <input type="date" className="w-full" value={date} max={todayStr()} onChange={(e) => setDate(e.target.value)} />
         </label>
@@ -220,7 +220,7 @@ export function TrainingPrefsCard() {
   const [on, setOn] = useState(rpeEnabled())
   return (
     <section className="card space-y-2">
-      <div className="flex items-center gap-2"><Gauge size={18} className="text-accent" /><h2 className="flex-1 font-semibold">Edzés közben</h2></div>
+      <div className="flex items-center gap-2"><Gauge size={18} className="text-accent-2" /><h2 className="flex-1 font-semibold">Edzés közben</h2></div>
       <button className="flex w-full items-center gap-3 text-left" role="switch" aria-checked={on} onClick={() => { const n = !on; setOn(n); localStorage.setItem(RPE_KEY, n ? '1' : '0') }}>
         <span className="min-w-0 flex-1">
           <span className="block text-sm">RPE sorozatonként</span>

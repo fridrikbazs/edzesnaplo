@@ -1,6 +1,9 @@
-import { Bell, BellOff, Download, FileJson, Footprints, Sparkles } from 'lucide-react'
+import { Bell, BellOff, Check, Download, Dumbbell, FileJson, Flame, Footprints, HeartPulse, LogOut, Pencil, PersonStanding, Settings, Sparkles, UsersRound } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
+import { readCache, withCache } from '../lib/cache'
+import { fetchSessionDates } from '../lib/api'
+import { weekStreak } from '../lib/stats'
 import Header from '../components/Header'
 import { parseNum } from '../lib/format'
 import { exportCsv, exportJson } from '../lib/export'
@@ -13,7 +16,6 @@ import { db, must } from '../lib/supabase'
 
 export default function Profile() {
   const { me, reloadMembers, setMe, logout } = useApp()
-  const nav = useNavigate()
   const [sex, setSex] = useState<'male' | 'female' | ''>(me!.sex ?? '')
   const [birthYear, setBirthYear] = useState(me!.birth_year ? String(me!.birth_year) : '')
   const [height, setHeight] = useState(me!.height_cm ? String(Number(me!.height_cm)) : '')
@@ -47,53 +49,133 @@ export default function Profile() {
   }
 
   const bmi = parseNum(height) && parseNum(weight) ? parseNum(weight)! / (parseNum(height)! / 100) ** 2 : null
+  const age = me!.birth_year ? new Date().getFullYear() - me!.birth_year : null
+  const [editing, setEditing] = useState(!me!.sex || !me!.body_weight_kg)
+  const [params, setParams] = useSearchParams()
+  const tab = (TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'body') as TabId
+  const [dates, setDates] = useState<{ member_id: string; started_at: string }[] | null>(() => readCache('dates'))
+  useEffect(() => { withCache('dates', fetchSessionDates).then(setDates).catch(() => {}) }, [])
+  const mine = (dates ?? []).filter((d) => d.member_id === me!.id)
+  const year = new Date().getFullYear()
+  const thisYear = mine.filter((d) => new Date(d.started_at).getFullYear() === year).length
+  const streak = dates ? weekStreak(dates, me!.id) : 0
+  const injuries = (me!.injuries ?? []).length
 
   return (
     <>
       <Header back title="Profilom" />
-      <div className="space-y-4 p-3">
-        <Link to={`/wrapped/${wrappedYear() ?? new Date().getFullYear()}`} className="card flex items-center gap-3 py-3 active:bg-white/5">
-          <Sparkles size={20} className="shrink-0 text-amber-300" />
-          <span className="flex-1 text-sm"><span className="font-semibold">Wrapped {wrappedYear() ?? new Date().getFullYear()}</span><span className="block text-zinc-500">Az éved számokban, történetként</span></span>
-        </Link>
-        <p className="text-sm text-zinc-400">
-          Ezek az adatok az izomtérképhez kellenek: az erőszintet a testsúlyodhoz, a nemedhez és a korodhoz mérjük. A többiek is látják.
-        </p>
-        <div className="card space-y-4">
-          <div>
-            <span className="label mb-1 block">Nem</span>
-            <div className="grid grid-cols-2 gap-2">
-              <button className={sex === 'male' ? 'chip-on py-2' : 'chip py-2'} onClick={() => { setSex('male'); void save({ sex: 'male' }) }}>Férfi</button>
-              <button className={sex === 'female' ? 'chip-on py-2' : 'chip py-2'} onClick={() => { setSex('female'); void save({ sex: 'female' }) }}>Nő</button>
+      <div className="space-y-3 p-3">
+        {/* fejléc: ki vagyok, és a legfontosabb számok egy pillantásra */}
+        <section className="relative overflow-hidden rounded-3xl border border-accent-2/25 bg-panel p-4">
+          <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-accent-2/20 blur-3xl" />
+          <div className="relative flex items-center gap-3">
+            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl text-2xl font-black text-black" style={{ background: me!.color }}>{me!.name.slice(0, 1)}</span>
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-2xl font-bold">{me!.name}</h1>
+              <p className="flex flex-wrap gap-x-3 text-sm text-zinc-400">
+                <span><span className="font-semibold text-accent-2">{thisYear}</span> edzés idén</span>
+                {streak > 0 && <span className="flex items-center gap-1"><Flame size={14} className="text-amber-300" /><span className="font-semibold text-zinc-200">{streak}</span> hét sorozat</span>}
+              </p>
             </div>
+            <button className={`${editing ? 'chip-on' : 'chip'} flex items-center gap-1 text-xs`} onClick={() => setEditing(!editing)}>
+              {editing ? <><Check size={13} /> Kész</> : <><Pencil size={13} /> Adatok</>}
+            </button>
           </div>
-          <div className="grid grid-cols-3 gap-2">
-            <label className="space-y-1"><span className="label block">Testsúly (kg)</span>
-              <input className="w-full" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} onBlur={() => void save()} placeholder="80" />
-            </label>
-            <label className="space-y-1"><span className="label block">Magasság (cm)</span>
-              <input className="w-full" inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} onBlur={() => void save()} placeholder="180" />
-            </label>
-            <label className="space-y-1"><span className="label block">Születési év</span>
-              <input className="w-full" inputMode="numeric" value={birthYear} onChange={(e) => setBirthYear(e.target.value)} onBlur={() => void save()} placeholder="1995" />
-            </label>
+          <div className="relative mt-4 grid grid-cols-4 gap-2">
+            <Fact label="Testsúly" value={parseNum(weight) ? `${parseNum(weight)!.toLocaleString('hu-HU')}` : '–'} unit="kg" />
+            <Fact label="Magasság" value={parseNum(height) ? `${parseNum(height)}` : '–'} unit="cm" />
+            <Fact label="Kor" value={age ? String(age) : '–'} unit="év" />
+            <Fact label="BMI" value={bmi ? bmi.toLocaleString('hu-HU', { maximumFractionDigits: 1 }) : '–'} />
           </div>
-          {bmi && <p className="text-sm text-zinc-400">BMI: {bmi.toFixed(1)}</p>}
-          <p className={`text-sm ${msg ? (msg.ok ? 'text-emerald-400' : 'text-red-400') : 'text-zinc-500'}`}>{busy ? 'Mentés…' : msg ? msg.text : 'A változások automatikusan mentődnek.'}</p>
+          {editing && (
+            <div className="relative mt-4 space-y-3 border-t border-line pt-4">
+              <div className="grid grid-cols-2 gap-2">
+                <button className={sex === 'male' ? 'chip-2-on py-2' : 'chip py-2'} onClick={() => { setSex('male'); void save({ sex: 'male' }) }}>Férfi</button>
+                <button className={sex === 'female' ? 'chip-2-on py-2' : 'chip py-2'} onClick={() => { setSex('female'); void save({ sex: 'female' }) }}>Nő</button>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <label className="space-y-1"><span className="label block">Testsúly (kg)</span>
+                  <input className="w-full focus:border-accent-2" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} onBlur={() => void save()} placeholder="80" />
+                </label>
+                <label className="space-y-1"><span className="label block">Magasság (cm)</span>
+                  <input className="w-full focus:border-accent-2" inputMode="decimal" value={height} onChange={(e) => setHeight(e.target.value)} onBlur={() => void save()} placeholder="180" />
+                </label>
+                <label className="space-y-1"><span className="label block">Születési év</span>
+                  <input className="w-full focus:border-accent-2" inputMode="numeric" value={birthYear} onChange={(e) => setBirthYear(e.target.value)} onBlur={() => void save()} placeholder="1995" />
+                </label>
+              </div>
+              <p className={`text-xs ${msg ? (msg.ok ? 'text-emerald-400' : 'text-red-400') : 'text-zinc-500'}`}>
+                {busy ? 'Mentés…' : msg ? msg.text : 'Automatikusan mentődik. Az izomtérkép erőszintjeihez kell, a többiek is látják.'}
+              </p>
+            </div>
+          )}
+        </section>
+
+        {/* gyors elérés */}
+        <div className="grid grid-cols-2 gap-2">
+          <Link to="/stats?tab=body" className="card flex items-center gap-2 px-3 py-3 active:bg-white/5">
+            <PersonStanding size={20} className="shrink-0 text-accent-2" />
+            <span className="text-sm font-semibold leading-tight">Izomtérkép<span className="block text-xs font-normal text-zinc-500">erőszintjeid</span></span>
+          </Link>
+          <Link to={`/wrapped/${wrappedYear() ?? year}`} className="card flex items-center gap-2 px-3 py-3 active:bg-white/5">
+            <Sparkles size={20} className="shrink-0 text-amber-300" />
+            <span className="text-sm font-semibold leading-tight">Wrapped {wrappedYear() ?? year}<span className="block text-xs font-normal text-zinc-500">az éved történetként</span></span>
+          </Link>
         </div>
-        <BodyLogCard />
-        <InjuryCard />
-        <TrainingPrefsCard />
-        <RunGoalCard />
-        <PushCard memberId={me!.id} />
-        <BackupCard />
-        <button className="btn-secondary w-full" onClick={() => nav('/stats?tab=body')}>Izomtérkép megnyitása</button>
-        <div className="flex gap-2">
-          <button className="btn-ghost flex-1" onClick={() => setMe(null)}>Másik tag vagyok</button>
-          <button className="btn-ghost flex-1" onClick={logout}>Kilépés</button>
+
+        {/* szekciók */}
+        <div className="pt-1" role="tablist">
+          <div className="grid grid-cols-4 gap-1 rounded-2xl border border-line bg-panel p-1">
+            {TABS.map((t) => (
+              <button key={t.id} role="tab" aria-selected={tab === t.id}
+                className={`relative flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium transition ${tab === t.id ? 'bg-accent-2/15 text-accent-2' : 'text-zinc-400'}`}
+                onClick={() => setParams(t.id === 'body' ? {} : { tab: t.id }, { replace: true })}>
+                <t.icon size={18} strokeWidth={1.75} />{t.label}
+                {t.id === 'body' && injuries > 0 && <span className="absolute right-2 top-1 h-1.5 w-1.5 rounded-full bg-amber-400" />}
+              </button>
+            ))}
+          </div>
         </div>
+
+        {tab === 'body' && <>
+          <BodyLogCard />
+          <InjuryCard />
+        </>}
+        {tab === 'training' && <>
+          <TrainingPrefsCard />
+          <RunGoalCard />
+        </>}
+        {tab === 'notify' && <PushCard memberId={me!.id} />}
+        {tab === 'account' && <>
+          <BackupCard />
+          <section className="card space-y-1 p-2">
+            <button className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left active:bg-white/5" onClick={() => setMe(null)}>
+              <UsersRound size={18} className="text-zinc-400" /><span className="flex-1 text-sm">Másik tag vagyok</span>
+            </button>
+            <button className="flex w-full items-center gap-3 rounded-xl px-2 py-3 text-left text-red-300 active:bg-red-500/10" onClick={logout}>
+              <LogOut size={18} /><span className="flex-1 text-sm">Kilépés ezen az eszközön</span>
+            </button>
+          </section>
+        </>}
       </div>
     </>
+  )
+}
+
+type TabId = 'body' | 'training' | 'notify' | 'account'
+const TABS: { id: TabId; label: string; icon: typeof Bell }[] = [
+  { id: 'body', label: 'Test', icon: HeartPulse },
+  { id: 'training', label: 'Edzés', icon: Dumbbell },
+  { id: 'notify', label: 'Értesítés', icon: Bell },
+  { id: 'account', label: 'Fiók', icon: Settings },
+]
+
+function Fact({ label, value, unit }: { label: string; value: string; unit?: string }) {
+  return (
+    <div className="rounded-2xl bg-white/[0.04] px-2 py-2.5 text-center">
+      <div className="text-lg font-bold leading-none tabular">{value}{unit && value !== '–' && <span className="ml-0.5 text-[11px] font-medium text-zinc-500">{unit}</span>}</div>
+      <div className="mt-1 text-[10px] font-medium uppercase tracking-wider text-accent-2/80">{label}</div>
+    </div>
   )
 }
 
@@ -126,7 +208,7 @@ function PushCard({ memberId }: { memberId: string }) {
   return (
     <div className="card space-y-3">
       <div className="flex items-center gap-3">
-        {on ? <Bell size={20} className="text-accent" /> : <BellOff size={20} className="text-zinc-500" />}
+        {on ? <Bell size={20} className="text-accent-2" /> : <BellOff size={20} className="text-zinc-500" />}
         <div className="flex-1 font-semibold">Értesítések ezen az eszközön</div>
         {pushSupported() && Notification.permission !== 'denied' && on !== null && (
           <button className={on ? 'chip-on' : 'btn px-3 py-1.5 text-sm'} disabled={busy} onClick={toggle} aria-pressed={on}>{busy ? '…' : on ? 'Bekapcsolva' : 'Bekapcsolom'}</button>
@@ -260,7 +342,7 @@ function BackupCard() {
   }
   return (
     <div className="card space-y-3">
-      <div className="flex items-center gap-3"><Download size={20} className="text-accent" /><div className="flex-1 font-semibold">Adatmentés</div></div>
+      <div className="flex items-center gap-3"><Download size={20} className="text-accent-2" /><div className="flex-1 font-semibold">Adatmentés</div></div>
       <p className="text-sm text-zinc-400">Letöltheted az edzéseket táblázatként (Excel, Google Táblázatok), sorozatonként egy sorral. A teljes mentés minden adatot tartalmaz.</p>
       <div className="grid grid-cols-2 gap-2">
         <button className="btn-secondary py-2.5 text-sm" disabled={!!busy} onClick={() => run('me', async () => `Kész: ${await exportCsv({ memberId: me!.id, memberName: me!.name }, memberById, exerciseById)} sorozat.`)}>
@@ -298,7 +380,7 @@ function RunGoalCard() {
   }
   return (
     <div className="card space-y-2">
-      <div className="flex items-center gap-2 font-semibold"><Footprints size={18} className="text-accent" /> Heti futó cél</div>
+      <div className="flex items-center gap-2 font-semibold"><Footprints size={18} className="text-accent-2" /> Heti futó cél</div>
       <label className="flex items-center gap-2">
         <input className="w-24" inputMode="decimal" placeholder="pl. 15" value={goal} onChange={(e) => setGoal(e.target.value)} onBlur={() => void save()} />
         <span className="text-sm text-zinc-400">km / hét</span>
