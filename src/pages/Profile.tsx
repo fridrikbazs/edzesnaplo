@@ -13,6 +13,7 @@ import { BodyLogCard, InjuryCard, TrainingPrefsCard } from '../components/BodyLo
 import { currentSubscription, disablePush, enablePush, isIosBrowser, NOTIFY_GROUPS, NOTIFY_KINDS, pushConfigured, pushSupported, saveNotifyPrefs, testPush, type PushTestResult } from '../lib/push'
 import type { NotifyKind } from '../lib/types'
 import { useApp } from '../lib/store'
+import { useSwipeTabs } from '../lib/swipe'
 import { db, must } from '../lib/supabase'
 
 export default function Profile() {
@@ -55,6 +56,8 @@ export default function Profile() {
   const [editing, setEditing] = useState(missing.length > 0)
   const [params, setParams] = useSearchParams()
   const tab = (TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'body') as TabId
+  const setTab = (id: TabId) => setParams(id === 'body' ? {} : { tab: id }, { replace: true })
+  useSwipeTabs(TABS.map((t) => t.id), tab, setTab)
   const [dates, setDates] = useState<{ member_id: string; started_at: string }[] | null>(() => readCache('dates'))
   useEffect(() => { withCache('dates', fetchSessionDates).then(setDates).catch(() => {}) }, [])
   const mine = (dates ?? []).filter((d) => d.member_id === me!.id)
@@ -137,7 +140,7 @@ export default function Profile() {
             {TABS.map((t) => (
               <button key={t.id} role="tab" aria-selected={tab === t.id}
                 className={`relative flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium transition ${tab === t.id ? 'bg-accent-2/15 text-accent-2' : 'text-zinc-400'}`}
-                onClick={() => setParams(t.id === 'body' ? {} : { tab: t.id }, { replace: true })}>
+                onClick={() => setTab(t.id)}>
                 <t.icon size={18} strokeWidth={1.75} />{t.label}
                 {t.id === 'body' && injuries > 0 && <span className="absolute right-2 top-1 h-1.5 w-1.5 rounded-full bg-amber-400" />}
               </button>

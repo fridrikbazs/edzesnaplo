@@ -1,8 +1,9 @@
-import { useBackToClose } from './Dialogs'
+import { toast, useBackToClose } from './Dialogs'
+import { InviteSheet } from './Invites'
 import RetroSheet from './RetroSheet'
 import { QuickRunSheet } from './Running'
 import { useNavigate } from 'react-router-dom'
-import { CalendarCheck, CalendarClock, ClipboardList, Footprints, History, Plus } from 'lucide-react'
+import { CalendarCheck, CalendarClock, ClipboardList, Footprints, History, Plus, UserPlus } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { fetchFinishedSessions, fetchPlan, fetchTemplates, type PlanFull, type TemplateFull } from '../lib/api'
@@ -23,6 +24,7 @@ export default function StartSheet({ onClose }: { onClose: () => void }) {
   const [last, setLast] = useState<SessionFull | null>(null)
   const [busy, setBusy] = useState(false)
   const [quickRun, setQuickRun] = useState(false)
+  const [inviting, setInviting] = useState(false)
   const [retro, setRetro] = useState(false)
   useBackToClose(onClose)
 
@@ -63,6 +65,7 @@ export default function StartSheet({ onClose }: { onClose: () => void }) {
             <Option icon={<Footprints size={20} />} title="Futás utólag rögzítése" sub="Táv + idő, vagy fájl az órádból" disabled={busy} onClick={() => setQuickRun(true)} />
             <Option icon={<CalendarClock size={20} />} title="Edzés utólag" sub="Elfelejtetted rögzíteni? Add meg, kb. melyik nap volt" disabled={busy} onClick={() => setRetro(true)} />
           </div>
+          <Option icon={<UserPlus size={20} />} title="Edzőtárs meghívása" sub="Közös edzés: kit, mikor, mire hívsz" disabled={busy} onClick={() => setInviting(true)} />
           {last && (
             <Option
               icon={<History size={20} />}
@@ -87,6 +90,7 @@ export default function StartSheet({ onClose }: { onClose: () => void }) {
           </>
         )}
         <Link to="/plan" className="btn-ghost mt-3 w-full" onClick={onClose}>Sablonok és heti terv kezelése</Link>
+        {inviting && <InviteSheet onClose={() => setInviting(false)} onSent={() => { toast('Meghívás elküldve.', { tone: 'ok' }); setTimeout(onClose, 450) }} />}
         {retro && <RetroSheet onClose={() => { setRetro(false); onClose() }} />}
         {quickRun && <QuickRunSheet onClose={() => setQuickRun(false)} onSaved={(id) => { setQuickRun(false); setTimeout(() => { nav(`/session/${id}`, { replace: true }); onClose() }, 450) }} />}
       </div>
