@@ -1,9 +1,10 @@
-import { Bell, BellOff, Download, FileJson, Footprints } from 'lucide-react'
+import { Bell, BellOff, Download, FileJson, Footprints, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import Header from '../components/Header'
 import { parseNum } from '../lib/format'
 import { exportCsv, exportJson } from '../lib/export'
+import { wrappedYear } from '../components/WrappedBanner'
 import { currentSubscription, disablePush, enablePush, isIosBrowser, NOTIFY_KINDS, pushConfigured, pushSupported, saveNotifyPrefs, testPush, type PushTestResult } from '../lib/push'
 import type { NotifyKind } from '../lib/types'
 import { useApp } from '../lib/store'
@@ -50,6 +51,10 @@ export default function Profile() {
     <>
       <Header back title="Profilom" />
       <div className="space-y-4 p-3">
+        <Link to={`/wrapped/${wrappedYear() ?? new Date().getFullYear()}`} className="card flex items-center gap-3 py-3 active:bg-white/5">
+          <Sparkles size={20} className="shrink-0 text-amber-300" />
+          <span className="flex-1 text-sm"><span className="font-semibold">Wrapped {wrappedYear() ?? new Date().getFullYear()}</span><span className="block text-zinc-500">Az éved számokban, történetként</span></span>
+        </Link>
         <p className="text-sm text-zinc-400">
           Ezek az adatok az izomtérképhez kellenek: az erőszintet a testsúlyodhoz, a nemedhez és a korodhoz mérjük. A többiek is látják.
         </p>

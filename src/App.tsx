@@ -18,6 +18,7 @@ import PlanWizard from './pages/PlanWizard'
 import TemplateEdit from './pages/TemplateEdit'
 import ExerciseDetail from './pages/ExerciseDetail'
 const Stats = lazyRetry(() => import('./pages/Stats'))
+const Wrapped = lazyRetry(() => import('./pages/Wrapped'))
 import Profile from './pages/Profile'
 import { BeerPage } from './components/Beer'
 
@@ -121,6 +122,7 @@ function Gate() {
           <Route path="/stats" element={<Stats />} />
           <Route path="/profile" element={<Profile />} />
           <Route path="/beer" element={<BeerPage />} />
+          <Route path="/wrapped/:year?" element={<Wrapped />} />
         </Routes>
         </RouteErrors>
       </div>

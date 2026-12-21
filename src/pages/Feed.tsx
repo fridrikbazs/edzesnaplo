@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BeerCard } from '../components/Beer'
 import { RunPlanCard } from '../components/Programs'
+import WrappedBanner, { wrappedYear } from '../components/WrappedBanner'
 import Header from '../components/Header'
 import { InviteSheet, InvitesCard } from '../components/Invites'
 import SessionCard, { sessionStats } from '../components/SessionCard'
@@ -74,6 +75,8 @@ export default function Feed() {
       />
       <div className="space-y-5 p-3">
         {active && <ActiveCard active={active} onChange={() => { setActive(null); setReload((k) => k + 1) }} />}
+
+        {wrappedYear() && <WrappedBanner year={wrappedYear()!} />}
 
         <LiveCard />
 
