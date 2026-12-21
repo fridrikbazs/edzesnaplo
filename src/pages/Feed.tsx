@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BeerCard } from '../components/Beer'
 import { DeloadCard } from '../components/Deload'
+import { PageHead } from '../components/PageHead'
+import { House } from 'lucide-react'
 import { missingBasics } from '../lib/strength'
 import { RunPlanCard } from '../components/Programs'
 import WrappedBanner, { wrappedYear } from '../components/WrappedBanner'
-import Header from '../components/Header'
 import { InviteSheet, InvitesCard } from '../components/Invites'
 import SessionCard, { sessionStats } from '../components/SessionCard'
 import { fetchActivity, fetchFinishedSessions, fetchLiveSessions, fetchPlan, fetchSessionDates, fetchTemplates, type Activity, type PlanFull, type TemplateFull } from '../lib/api'
@@ -34,6 +35,7 @@ const SEEN_KEY = 'edzesnaplo.activitySeen'
 
 export default function Feed() {
   const { me, members, exerciseById } = useApp()
+  const missing = missingBasics(me!).length > 0
   const [sessions, setSessions] = useState<SessionFull[] | null>(null)
   const [active, setActive] = useState<{ id: string; name: string } | null>(null)
   const [err, setErr] = useState<string | null>(null)
@@ -71,12 +73,11 @@ export default function Feed() {
 
   return (
     <>
-      <Header
-        title={`Szia, ${me!.name}!`}
+      <PageHead icon={House} title={`Szia, ${me!.name}!`} eyebrow={new Date().toLocaleDateString('hu-HU', { weekday: 'long', month: 'long', day: 'numeric' })}
         right={
-          <Link to="/profile" className="icon-btn relative text-zinc-300" aria-label={missingBasics(me!) ? 'Profil (hiányzó adatok)' : 'Profil'}>
+          <Link to="/profile" className="icon-btn relative text-zinc-300" aria-label={missing ? 'Profil (hiányzó adatok)' : 'Profil'}>
             <CircleUserRound size={24} strokeWidth={1.5} />
-            {missingBasics(me!) && <span className="absolute -right-0.5 -top-0.5 grid h-4 w-4 place-items-center rounded-full bg-amber-400 text-[11px] font-black leading-none text-black ring-2 ring-black">!</span>}
+            {missing && <span className="absolute -right-0.5 -top-0.5 grid h-4 w-4 place-items-center rounded-full bg-amber-400 text-[11px] font-black leading-none text-black ring-2 ring-black">!</span>}
           </Link>
         }
       />

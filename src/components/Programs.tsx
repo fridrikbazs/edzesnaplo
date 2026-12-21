@@ -31,7 +31,6 @@ export default function Programs() {
       {me!.run_plan && <RunPlanCard />}
       <section className="space-y-2">
         <h2 className="label flex items-center gap-1.5"><Dumbbell size={13} /> Edzésprogramok</h2>
-        <p className="text-xs text-zinc-500">Kész, átgondolt felépítés. Átvételkor a napokból sablonok, a beosztásból heti terv lesz; utána bármit átírhatsz.</p>
         <ProgramList onOpen={setProg} />
       </section>
       <section className="space-y-2">

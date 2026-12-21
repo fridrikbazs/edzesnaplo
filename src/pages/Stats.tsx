@@ -3,11 +3,12 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { BadgesCard } from '../components/Badges'
 import { Heatmap, HeadToHead } from '../components/Compare'
+import ExerciseSelect from '../components/ExerciseSelect'
 import { DeloadCard } from '../components/Deload'
+import { PageHead, Segmented } from '../components/PageHead'
 import BodyMap, { LevelLegend } from '../components/BodyMap'
 import { RunCard } from '../components/Running'
 import { CategoryBars, WeeklyBars, WeeklyLines } from '../components/Charts'
-import Header from '../components/Header'
 import RecordsWall from '../components/RecordsWall'
 import { fetchFinishedSessions, fetchPlan } from '../lib/api'
 import { idbGet, idbSet } from '../lib/idb'
@@ -22,7 +23,7 @@ import {
 } from '../lib/stats'
 import { analyzeMember, LEVELS, MUSCLES, profileComplete, STANDARDS, type MuscleId } from '../lib/strength'
 import { useApp } from '../lib/store'
-import type { SessionFull } from '../lib/types'
+import type { Exercise, SessionFull } from '../lib/types'
 
 const CACHE_KEY = 'stats.sessions'
 
@@ -86,20 +87,13 @@ export default function Stats() {
 
   return (
     <>
-      <Header title="Statisztika" />
-      <div className="grid grid-cols-4 gap-1 p-3 pb-0">
-        {([
-          ['charts', ChartNoAxesCombined, 'Grafikon'],
-          ['body', PersonStanding, 'Izmok'],
-          ['records', Trophy, 'Rekordok'],
-          ['vs', Swords, 'Párbaj'],
-        ] as const).map(([id, Icon, label]) => (
-          <button key={id} className={`${tab === id ? 'chip-on' : 'chip'} flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs`}
-            onClick={() => setParams(id === 'charts' ? {} : { tab: id }, { replace: true })}>
-            <Icon size={16} strokeWidth={1.75} /> {label}
-          </button>
-        ))}
-      </div>
+      <PageHead icon={ChartNoAxesCombined} title="Statisztika" eyebrow="Fejlődés" />
+      <div className="p-3 pb-0"><Segmented tabs={[
+        { id: 'charts', label: 'Grafikon', icon: ChartNoAxesCombined },
+        { id: 'body', label: 'Izmok', icon: PersonStanding },
+        { id: 'records', label: 'Rekordok', icon: Trophy },
+        { id: 'vs', label: 'Párbaj', icon: Swords },
+      ]} value={tab} onChange={(id) => setParams(id === 'charts' ? {} : { tab: id }, { replace: true })} /></div>
       {err && (
         <div className="flex items-center gap-2 p-3 pb-0 text-sm">
           <p className="flex-1 text-amber-300">{sessions ? 'Nem sikerült frissíteni, a legutóbbi adatot látod.' : `Nem sikerült betölteni: ${err}`}</p>
@@ -227,6 +221,7 @@ function Charts({ sessions }: { sessions: SessionFull[] }) {
   const mine = period.filter((s) => s.member_id === me!.id)
 
   const favs = useMemo(() => favorites(sessions, me!.id), [sessions, me])
+  const favCounts = useMemo(() => new Map(favs.map((f) => [f.exerciseId, f.sessions])), [favs])
   const exerciseOptions = useMemo(() => {
     const done = new Set(sessions.filter((s) => ids.includes(s.member_id)).flatMap((s) => s.session_exercises.map((se) => se.exercise_id)))
     const rank = new Map(favs.map((f, i) => [f.exerciseId, i]))
@@ -290,9 +285,7 @@ function Charts({ sessions }: { sessions: SessionFull[] }) {
           <p className="text-sm text-zinc-500">Még nincs súlyzós gyakorlat rögzítve.</p>
         ) : (
           <>
-            <select className="w-full" value={ex?.id} onChange={(e) => setExerciseId(e.target.value)}>
-              {exerciseOptions.map((e) => <option key={e!.id} value={e!.id}>{e!.name}{e!.name_en ? ` (${e!.name_en})` : ''}</option>)}
-            </select>
+            <ExerciseSelect options={exerciseOptions as Exercise[]} value={ex ?? undefined} onChange={setExerciseId} counts={favCounts} />
             {metrics.length > 1 && (
               <div className="flex gap-2">
                 {metrics.map((k) => (
