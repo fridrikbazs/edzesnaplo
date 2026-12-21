@@ -162,7 +162,7 @@ function SocialSection({ sessionId, mine, owner }: { sessionId: string; mine: bo
       setText('')
       // a gazda és a beszélgetés többi résztvevője kap értesítést
       const to = [...new Set([owner.member_id, ...(comments ?? []).map((x) => x.member_id)])].filter((id) => id !== me!.id)
-      void notify(to, `${me!.name} kommentelt`, `${owner.name}: „${body.slice(0, 120)}”`, `/#/session/${sessionId}`, 'social')
+      void notify(to, `💬 ${me!.name} kommentelt`, `${owner.name}: „${body.slice(0, 120)}”`, `/#/session/${sessionId}`, 'social')
       setErr(null)
     } catch (e) {
       setErr(`Nem sikerült elküldeni: ${(e as Error).message}`)

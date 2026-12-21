@@ -164,6 +164,14 @@ export const NOTIFY_KINDS: { kind: NotifyKind; label: string; hint: string }[] =
   { kind: 'social', label: 'Lájk és komment', hint: 'reakciók a saját edzéseidre' },
   { kind: 'beer', label: 'Sörszámláló', hint: 'ki tartozik körrel, ki fizette ki' },
   { kind: 'weekly', label: 'Heti összefoglaló', hint: 'hétfő reggel a múlt hét számai' },
+  { kind: 'fun', label: 'Ugratások és motiváció', hint: '„Ma egy kondi? 👀”, heti állás, kész a heti terv, SörKör mikor? (hetente pár darab)' },
+]
+
+/** A beállítások csoportjai a Profilban: közösségi, személyes, szórakoztató. */
+export const NOTIFY_GROUPS: { id: string; label: string; hint: string; kinds: NotifyKind[] }[] = [
+  { id: 'community', label: 'Közösségi', hint: 'mit csinál a csapat', kinds: ['invite', 'activity', 'social', 'beer'] },
+  { id: 'personal', label: 'Személyes', hint: 'a saját edzéseid és terved', kinds: ['reminder', 'weekly'] },
+  { id: 'fun', label: 'Szórakoztató', hint: 'ugratás és motiváció, hetente pár darab', kinds: ['fun'] },
 ]
 
 /** Értesítési beállítás mentése (a tag összes eszközére érvényes). */

@@ -16,7 +16,7 @@ export interface Member {
   run_plan?: { id: string; start: string; weekdays?: number[] } | null
 }
 
-export type NotifyKind = 'invite' | 'reminder' | 'social' | 'activity' | 'beer' | 'weekly'
+export type NotifyKind = 'invite' | 'reminder' | 'social' | 'activity' | 'beer' | 'weekly' | 'fun'
 
 export interface Exercise {
   id: string

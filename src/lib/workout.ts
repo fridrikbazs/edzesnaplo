@@ -279,6 +279,40 @@ export function addSet(sessionId: string, seId: string) {
   })
 }
 
+/**
+ * Bemelegítő sorozatok a munkasúlyból: nehezebb súlynál fokozatos felvezetés (40–60–80%),
+ * könnyebbnél egy-két sorozat. A súlyt 2,5 kg-ra (kézisúlyzónál 1 kg-ra) kerekítjük, rúdnál min. 20 kg (üres rúd).
+ */
+export function warmupPlan(workKg: number, equipment: string): { reps: number; weight_kg: number }[] {
+  const bar = /rúd/i.test(equipment) && !/ez/i.test(equipment)
+  const step = /kézisúlyzó|kettlebell/i.test(equipment) ? 1 : 2.5
+  const r = (x: number) => Math.max(bar ? 20 : step, Math.round(x / step) * step)
+  if (!(workKg > 0)) return []
+  const out = workKg >= 60 ? [[0.4, 8], [0.6, 5], [0.8, 3]] : workKg >= 30 ? [[0.5, 8], [0.75, 4]] : [[0.5, 10]]
+  const sets = out.map(([pct, reps]) => ({ reps, weight_kg: r(workKg * pct) })).filter((x) => x.weight_kg < workKg)
+  // rúdnál üres rúddal kezdünk: ha az első lépcső könnyű, azt cseréljük rá, ha nehéz, elé tesszük
+  if (bar && workKg >= 60 && sets.length) {
+    if (sets[0].weight_kg < 35) sets[0] = { reps: 10, weight_kg: 20 }
+    else sets.unshift({ reps: 10, weight_kg: 20 })
+  }
+  // azonos súlyú lépcsők összevonása
+  return sets.filter((x, i) => i === 0 || x.weight_kg !== sets[i - 1].weight_kg)
+}
+
+/** Bemelegítő sorozatok beszúrása a gyakorlat elejére (a sorszámuk a munkasorozatok elé kerül). */
+export function addWarmups(sessionId: string, seId: string, plan: { reps: number; weight_kg: number }[]) {
+  if (!plan.length) return
+  mutate(sessionId, (d) => {
+    const se = d.session_exercises.find((x) => x.id === seId)
+    if (!se) return d
+    const first = se.sets[0]?.set_number ?? 1
+    const rows = plan.map((p, i) => ({ ...emptySet(seId, first - plan.length + i, { ...p, is_warmup: true }), manual: true }))
+    se.sets.unshift(...rows)
+    enqueue({ kind: 'insert', table: 'sets', rows: rows.map(stripSet), sessionId })
+    return d
+  })
+}
+
 /** typed: a felhasználó gépelte (vagy törölte) az értéket, onnantól az automatikus kitöltés nem nyúl hozzá. */
 export function updateSet(sessionId: string, setId: string, patch: Partial<WorkoutSet>, typed = false) {
   mutate(sessionId, (d) => {

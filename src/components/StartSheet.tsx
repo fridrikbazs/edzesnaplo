@@ -1,7 +1,8 @@
 import { useBackToClose } from './Dialogs'
+import RetroSheet from './RetroSheet'
 import { QuickRunSheet } from './Running'
 import { useNavigate } from 'react-router-dom'
-import { CalendarCheck, ClipboardList, Footprints, History, Plus } from 'lucide-react'
+import { CalendarCheck, CalendarClock, ClipboardList, Footprints, History, Plus } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { fetchFinishedSessions, fetchPlan, fetchTemplates, type PlanFull, type TemplateFull } from '../lib/api'
@@ -22,6 +23,7 @@ export default function StartSheet({ onClose }: { onClose: () => void }) {
   const [last, setLast] = useState<SessionFull | null>(null)
   const [busy, setBusy] = useState(false)
   const [quickRun, setQuickRun] = useState(false)
+  const [retro, setRetro] = useState(false)
   useBackToClose(onClose)
 
   useEffect(() => {
@@ -58,7 +60,8 @@ export default function StartSheet({ onClose }: { onClose: () => void }) {
           <div className="grid grid-cols-2 gap-2">
             <Option icon={<Plus size={20} />} title="Üres edzés" disabled={busy} onClick={() => go({})} />
             {run && <Option icon={<Footprints size={20} />} title="Futás most" sub="Elindítod, a végén beírod a távot és az időt" disabled={busy} onClick={() => go({ exercise: run })} />}
-            <Option icon={<Footprints size={20} />} title="Futás utólag rögzítése" sub="GPS nélkül: táv + idő, a tempót kiszámoljuk" disabled={busy} onClick={() => setQuickRun(true)} />
+            <Option icon={<Footprints size={20} />} title="Futás utólag rögzítése" sub="Táv + idő, vagy fájl az órádból" disabled={busy} onClick={() => setQuickRun(true)} />
+            <Option icon={<CalendarClock size={20} />} title="Edzés utólag" sub="Elfelejtetted rögzíteni? Add meg, kb. melyik nap volt" disabled={busy} onClick={() => setRetro(true)} />
           </div>
           {last && (
             <Option
@@ -84,6 +87,7 @@ export default function StartSheet({ onClose }: { onClose: () => void }) {
           </>
         )}
         <Link to="/plan" className="btn-ghost mt-3 w-full" onClick={onClose}>Sablonok és heti terv kezelése</Link>
+        {retro && <RetroSheet onClose={() => { setRetro(false); onClose() }} />}
         {quickRun && <QuickRunSheet onClose={() => setQuickRun(false)} onSaved={(id) => { setQuickRun(false); setTimeout(() => { nav(`/session/${id}`, { replace: true }); onClose() }, 450) }} />}
       </div>
     </div>

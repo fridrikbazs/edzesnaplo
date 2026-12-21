@@ -5,7 +5,7 @@ import Header from '../components/Header'
 import { parseNum } from '../lib/format'
 import { exportCsv, exportJson } from '../lib/export'
 import { wrappedYear } from '../components/WrappedBanner'
-import { currentSubscription, disablePush, enablePush, isIosBrowser, NOTIFY_KINDS, pushConfigured, pushSupported, saveNotifyPrefs, testPush, type PushTestResult } from '../lib/push'
+import { currentSubscription, disablePush, enablePush, isIosBrowser, NOTIFY_GROUPS, NOTIFY_KINDS, pushConfigured, pushSupported, saveNotifyPrefs, testPush, type PushTestResult } from '../lib/push'
 import type { NotifyKind } from '../lib/types'
 import { useApp } from '../lib/store'
 import { db, must } from '../lib/supabase'
@@ -181,34 +181,66 @@ function NotifyPrefs() {
   const { me, reloadMembers } = useApp()
   const [prefs, setPrefs] = useState<Partial<Record<NotifyKind, boolean>>>(me!.notify_prefs ?? {})
   const [err, setErr] = useState<string | null>(null)
-  async function flip(k: NotifyKind) {
-    const next = { ...prefs, [k]: prefs[k] === false }
+  async function save(next: Partial<Record<NotifyKind, boolean>>) {
+    const before = prefs
     setPrefs(next)
     setErr(null)
     try {
       await saveNotifyPrefs(me!.id, next)
       void reloadMembers()
     } catch (e) {
-      setPrefs(prefs)
+      setPrefs(before)
       setErr((e as Error).message)
     }
   }
+  const flip = (k: NotifyKind) => save({ ...prefs, [k]: prefs[k] === false })
+  /** a csoport kapcsolója: ha bármelyik be van kapcsolva, mindet kikapcsolja, különben mindet be */
+  const flipGroup = (kinds: NotifyKind[]) => {
+    const anyOn = kinds.some((k) => prefs[k] !== false)
+    save({ ...prefs, ...Object.fromEntries(kinds.map((k) => [k, !anyOn])) })
+  }
   return (
-    <div className="space-y-1 border-t border-line pt-3">
-      <div className="label pb-1">Miről kérsz értesítést?</div>
-      {NOTIFY_KINDS.map(({ kind, label, hint }) => {
-        const on = prefs[kind] !== false
+    <div className="space-y-3 border-t border-line pt-3">
+      <div className="label">Miről kérsz értesítést?</div>
+      {NOTIFY_GROUPS.map((g) => {
+        const items = NOTIFY_KINDS.filter((x) => g.kinds.includes(x.kind))
+        const onCount = items.filter((x) => prefs[x.kind] !== false).length
+        const single = items.length === 1
         return (
-          <button key={kind} className="flex w-full items-center gap-3 py-1.5 text-left" onClick={() => flip(kind)} role="switch" aria-checked={on}>
-            <span className="min-w-0 flex-1"><span className="block text-sm">{label}</span><span className="block text-xs text-zinc-500">{hint}</span></span>
-            <span className={`relative h-6 w-10 shrink-0 rounded-full transition ${on ? 'bg-accent' : 'bg-zinc-700'}`}>
-              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-black transition-all ${on ? 'left-[18px]' : 'left-0.5'}`} />
-            </span>
-          </button>
+          <div key={g.id} className="rounded-2xl border border-line bg-panel-2 px-3 py-2">
+            <button className="flex w-full items-center gap-3 py-1 text-left" onClick={() => (single ? flip(items[0].kind) : flipGroup(g.kinds))} role="switch" aria-checked={onCount > 0}>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">{g.label}</span>
+                <span className="block text-xs text-zinc-500">{single ? items[0].hint : `${g.hint} · ${onCount}/${items.length} bekapcsolva`}</span>
+              </span>
+              <Switch on={onCount > 0} partial={!single && onCount > 0 && onCount < items.length} />
+            </button>
+            {!single && (
+              <div className="mt-1 space-y-0.5 border-t border-line pt-1">
+                {items.map(({ kind, label, hint }) => {
+                  const on = prefs[kind] !== false
+                  return (
+                    <button key={kind} className="flex w-full items-center gap-3 py-1.5 pl-1 text-left" onClick={() => flip(kind)} role="switch" aria-checked={on}>
+                      <span className="min-w-0 flex-1"><span className="block text-sm">{label}</span><span className="block text-xs text-zinc-500">{hint}</span></span>
+                      <Switch on={on} small />
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
         )
       })}
       {err && <p className="text-sm text-red-400">{err}</p>}
     </div>
+  )
+}
+
+function Switch({ on, partial, small }: { on: boolean; partial?: boolean; small?: boolean }) {
+  return (
+    <span className={`relative shrink-0 rounded-full transition ${small ? 'h-5 w-9' : 'h-6 w-10'} ${on ? (partial ? 'bg-accent/50' : 'bg-accent') : 'bg-zinc-700'}`}>
+      <span className={`absolute top-0.5 rounded-full bg-black transition-all ${small ? 'h-4 w-4' : 'h-5 w-5'} ${on ? (small ? 'left-[18px]' : 'left-[18px]') : 'left-0.5'}`} />
+    </span>
   )
 }
 

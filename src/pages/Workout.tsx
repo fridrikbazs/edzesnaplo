@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Check, ChevronDown, ChevronUp, EllipsisVertical, History as HistoryIcon, Lightbulb, Link2, Timer, Trash2, Trophy, Unlink, X } from 'lucide-react'
+import { ArrowLeftRight, Check, Flame, ChevronDown, ChevronUp, EllipsisVertical, History as HistoryIcon, Lightbulb, Link2, Timer, Trash2, Trophy, Unlink, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { choose, confirmDialog, toast as showToast } from '../components/Dialogs'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
@@ -7,7 +7,7 @@ import Header from '../components/Header'
 import RestTimer, { startRest, stopRest } from '../components/RestTimer'
 import SubstituteSheet from '../components/SubstituteSheet'
 import { ExerciseName, TipsSheet } from '../components/TipsCard'
-import { describeSet, fmtDuration, parseDuration, parseNum } from '../lib/format'
+import { describeSet, fmtDuration, fmtKg, parseDuration, parseNum } from '../lib/format'
 import { RATING_LABEL, recommend } from '../lib/progression'
 import { blockLabel, blocks } from '../lib/superset'
 import { fetchHistory, recordsBroken, withSession, type History } from '../lib/records'
@@ -16,7 +16,7 @@ import type { Exercise, Rating, WorkoutSet } from '../lib/types'
 import {
   addExercise, addSet, applyValues, discardLocal, pendingAutoSets, rateExercise, fillFromPrevious, finishLocal, loadDraft, moveExercise, removeExercise, removeSet,
   swapExercise, toggleSuperset, updateSet, useDraft, type DraftExercise, type DraftSet,
-  propagateValues,
+  propagateValues, addWarmups, warmupPlan,
 } from '../lib/workout'
 
 export default function Workout() {
@@ -267,6 +267,10 @@ function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onEr
   const target = se.target
   const rec = recommend(ex, prev, lastRating)
   const recText = rec && rec.note !== 'Mint legutóbb' && rec.sets.find((x) => !x.is_warmup)
+  // bemelegítés: a munkasúlyból (beírt / ajánlott / legutóbbi / cél) számolt felvezető sorozatok
+  const workKg = Number(se.sets.find((x) => !x.is_warmup && x.weight_kg)?.weight_kg ?? (recText ? recText.weight_kg : null) ?? prev.filter((x) => !x.is_warmup).at(-1)?.weight_kg ?? target?.kg ?? 0)
+  const warmPlan = ex.tracking_type === 'weight_reps' && !se.sets.some((x) => x.is_warmup || x.done) ? warmupPlan(workKg, ex.equipment) : []
+  const prevWork = prev.filter((x) => !x.is_warmup)
 
   function rate(r: Rating) {
     const next = se.rating === r ? null : r
@@ -310,6 +314,12 @@ function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onEr
           <Lightbulb size={13} /> Technika
         </button>
         {tips && <TipsSheet ex={ex} onClose={() => setTips(false)} />}
+        {warmPlan.length > 0 && (
+          <button className="chip flex items-center gap-1.5 text-xs" onClick={() => { addWarmups(sessionId, se.id, warmPlan); showToast(`Bemelegítés: ${warmPlan.map((w) => `${fmtKg(w.weight_kg)}×${w.reps}`).join(', ')}`) }}
+            aria-label="Bemelegítő sorozatok hozzáadása">
+            <Flame size={13} className="text-amber-400" /> Bemelegítés
+          </button>
+        )}
         {canFill && (
           <button className="chip flex items-center gap-1.5 text-xs" onClick={() => fillFromPrevious(sessionId, se.id, prev)}>
             <HistoryIcon size={13} /> Mint legutóbb
@@ -317,14 +327,17 @@ function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onEr
         )}
       </div>
       <div className="space-y-1.5">
-        {se.sets.map((set, i) => (
+        {se.sets.map((set, i) => {
+          // a munkasorozatok sorszáma és a „legutóbb” párja a bemelegítők nélkül számít
+          const wi = se.sets.slice(0, i).filter((x) => !x.is_warmup).length
+          return (
           <SetRow
             key={set.id}
             sessionId={sessionId}
             ex={ex}
             set={set}
-            index={i}
-            hint={prev[i] ?? prev.at(-1) ?? (i > 0 ? se.sets[i - 1] : undefined) ?? (target ? { reps: target.reps, weight_kg: target.kg } : undefined)}
+            index={wi}
+            hint={set.is_warmup ? undefined : prevWork[wi] ?? prevWork.at(-1) ?? prev.at(-1) ?? (i > 0 ? se.sets[i - 1] : undefined) ?? (target ? { reps: target.reps, weight_kg: target.kg } : undefined)}
             records={set.done ? recordsBroken(ex, set, best) : []}
             noRest={noRest}
             onDone={(done) => {
@@ -333,11 +346,12 @@ function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onEr
             }}
             onError={onError}
           />
-        ))}
+          )
+        })}
       </div>
       {tip && (
         <p className="flex items-start gap-2 rounded-xl bg-white/5 px-3 py-2 text-xs text-zinc-400">
-          <span className="flex-1">Tipp: a sorozat számára koppintva bemelegítőnek jelölöd (B). A bemelegítő nem számít a rekordokba.</span>
+          <span className="flex-1">Tipp: a „Bemelegítés” gomb a munkasúlyodból felvezető sorozatokat tesz be (B), de a sorozat számára koppintva is bemelegítőnek jelölheted. A bemelegítő nem számít a rekordokba és a statisztikába.</span>
           <button className="text-accent" onClick={() => { localStorage.setItem(WARMUP_TIP, '1'); setTip(false) }}>Értem</button>
         </p>
       )}

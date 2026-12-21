@@ -120,7 +120,7 @@ async function finishedSessions(code, now, members, out) {
     const others = members.filter((m) => m.id !== s.member_id).map((m) => m.id)
     const sent = await sendPush(code, others, {
       kind: 'activity',
-      title: recs.length ? `${who.name} rekordot döntött!` : `${who.name} edzett: ${s.name}`,
+      title: recs.length ? `🏆 ${who.name} rekordot döntött!` : `🔥 ${who.name} edzett: ${s.name}`,
       body: recs.length ? `${s.name} · ${body}` : body,
       url: `/#/session/${s.id}`,
       tag: `fin-${s.id}`,
@@ -174,7 +174,7 @@ async function closeWeek(code, today, members, out) {
     const name = (id) => members.find((m) => m.id === id)?.name ?? '?'
     const text = created.map((d) => `${name(d.member_id)} ${d.rounds} kör (${d.done}/${d.planned})`).join(', ')
     const sent = await sendPush(code, members.map((m) => m.id), {
-      kind: 'beer', title: 'Sörszámláló', body: `Múlt heti terv nem jött össze: ${text}. Egészségetekre!`, url: '/#/beer', tag: `beer-${ws}`,
+      kind: 'beer', title: '🍺 Sörszámláló', body: `Múlt heti terv nem jött össze: ${text}. Egészségetekre!`, url: '/#/beer', tag: `beer-${ws}`,
     })
     out.push({ kind: 'beer', week: ws, created: created.length, sent })
   }
@@ -205,7 +205,7 @@ async function weeklySummary(code, today, members, closed, out) {
     const v = vol(x.sessions)
     const mine = `Te: ${x.done}${x.planned ? `/${x.planned}` : ''} edzés${v >= 100 ? `, ${num(v / 1000, 1)} t` : ''}.`
     sent += await sendPush(code, [x.m.id], {
-      kind: 'weekly', title: 'Heti összefoglaló', body: `${mine} Csapat: ${team}.${beer ? ` Sörtartozás: ${beer}.` : ''}`, url: '/#/stats', tag: `weekly-${ws}`,
+      kind: 'weekly', title: '📊 Heti összefoglaló', body: `${mine} Csapat: ${team}.${beer ? ` Sörtartozás: ${beer}.` : ''}`, url: '/#/stats', tag: `weekly-${ws}`,
     })
   }
   out.push({ kind: 'weekly', week: ws, sent })
@@ -228,7 +228,7 @@ async function eveningNudge(code, today, members, out) {
     const last = today.wd === 7
     const sent = await sendPush(code, [m.id], {
       kind: 'reminder',
-      title: last ? 'Ma zárul a hét' : 'Elmaradt a mai edzés?',
+      title: last ? '⏳ Ma zárul a hét' : '😬 Elmaradt a mai edzés?',
       body: last
         ? `Még ${missing} edzés hiányzik a heti tervből. Ha ma nem jön össze, ${missing} kör a tiéd a sörszámlálón.`
         : `A héten ${done}/${total} edzés van meg. Még pótolhatod, különben a hét végén kör jár érte.`,
@@ -236,6 +236,122 @@ async function eveningNudge(code, today, members, out) {
     })
     out.push({ kind: 'evening', member: m.id, sent })
   }
+}
+
+// ---------------------------------------------------------------
+// Ugratások és motiváció (kind: 'fun', a Profilban kikapcsolható). Ritkán, hogy ne legyen idegesítő.
+// ---------------------------------------------------------------
+
+/** Determinisztikus „véletlen” 0–99 (ugyanarra a kulcsra mindig ugyanaz, így a 10 perces futások nem sorsolnak újra). */
+function dice(key) {
+  let h = 2166136261
+  for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619) }
+  return (h >>> 0) % 100
+}
+const pick = (list, key) => list[dice(key) % list.length]
+
+/** A hét eddigi állása tagonként. */
+function standings(members, planOf, sessions, ws) {
+  return members.map((m) => {
+    const planned = plannedCount(planOf(m.id), ws)
+    const done = doneCount(sessions, m.id, ws)
+    return { m, planned, done, score: planned ? done / planned : done / 3 }
+  })
+}
+
+/** Reggel 8 és 10 között, kedden, csütörtökön és szombaton, kb. minden második alkalommal: kis noszogatás annak, aki nem edzésnapos és 2 napja nem edzett. */
+async function morningNudge(code, today, members, week, out) {
+  const { planOf, sessions, ws } = week
+  const st = standings(members, planOf, sessions, ws)
+  const leader = [...st].sort((a, b) => b.done - a.done)[0]
+  for (const m of members) {
+    if (dice(`nudge|${m.id}|${today.date}`) >= 50) continue
+    const plan = planOf(m.id)
+    if ((plan?.plan_days ?? []).some((d) => d.weekday === today.wd)) continue // annak ott a „Ma edzésnap!”
+    const recent = sessions.some((s) => s.member_id === m.id && localDate(s.started_at) >= addDays(today.date, -2))
+    if (recent) continue
+    if (!(await claim(code, `fun|nudge|${m.id}|${today.date}`))) continue
+    const lines = [
+      ['Ma egy kondi? 👀', 'Csak szólok: a súlyok nem emelik fel magukat.'],
+      ['🏃 Futás ma este?', 'Pár kilométer, és már jár is a sör.'],
+      ['💪 Napi noszogatás', 'A holnapi éned hálás lesz a mai edzésért.'],
+      ['🍺 A sörszámláló figyel', 'Minden kihagyott terv egy kör. Csak mondom.'],
+      ['🔥 Ma te jössz?', 'Fél óra is számít. Indíts egy edzést, a többit az app intézi.'],
+    ]
+    if (leader && leader.m.id !== m.id && leader.done > 0) lines.push(['👀 Ráérsz ma?', `${leader.m.name} már ${leader.done} edzésnél jár a héten.`])
+    const [title, body] = pick(lines, `${m.id}|${today.date}`)
+    const sent = await sendPush(code, [m.id], { kind: 'fun', title, body, url: '/', tag: `nudge-${today.date}` })
+    out.push({ kind: 'nudge', member: m.id, sent })
+  }
+}
+
+/** Csütörtök délben: ki áll a legjobban és ki a legrosszabbul a héten (csak ha legalább 3-an edzenek / terveznek). */
+async function weekStanding(code, today, members, week, out) {
+  const { planOf, sessions, ws } = week
+  const st = standings(members, planOf, sessions, ws).filter((x) => x.planned > 0 || x.done > 0)
+  if (st.length < 3) return
+  if (!(await claim(code, `fun|stand|${ws}`))) return
+  const sorted = [...st].sort((a, b) => b.score - a.score || b.done - a.done)
+  const top = sorted[0]
+  const bottom = sorted[sorted.length - 1]
+  const list = sorted.map((x) => `${x.m.name} ${x.done}${x.planned ? `/${x.planned}` : ''}`).join(' · ')
+  let sent = 0
+  // holtverseny az élen: nincs király
+  if (top.done > 0 && sorted[1].score < top.score)
+    sent += await sendPush(code, [top.m.id], { kind: 'fun', title: '👑 Te vezetsz a héten!', body: `${list}. Tartsd meg a trónt!`, url: '/#/stats', tag: `stand-${ws}` })
+  // a sereghajtó csak akkor kap, ha egyedül van hátul és tényleg le van maradva
+  if (bottom.score < sorted[sorted.length - 2].score && (bottom.planned ? bottom.done < bottom.planned : true))
+    sent += await sendPush(code, [bottom.m.id], {
+      kind: 'fun', title: '🐢 Te állsz a legrosszabbul a héten',
+      body: `${list}. Van még pár nap, hogy ne te fizesd a kört 🍺`, url: '/', tag: `stand-${ws}`,
+    })
+  out.push({ kind: 'standing', week: ws, sent })
+}
+
+/** Ha valaki a heti terv összes edzését megcsinálta: gratuláció (hetente egyszer). */
+async function allDone(code, members, week, out) {
+  const { planOf, sessions, ws } = week
+  for (const x of standings(members, planOf, sessions, ws)) {
+    if (!x.planned || x.done < x.planned) continue
+    if (!(await claim(code, `fun|alldone|${x.m.id}|${ws}`))) continue
+    const [title, body] = pick([
+      ['✅ Minden heti edzés megvan!', `${x.done}/${x.planned}. Ez megér egy sört 🍺`],
+      ['🏁 Heti terv teljesítve!', `${x.done}/${x.planned} edzés. Ma te nem fizetsz kört, de egy sör azért jár 🍺`],
+      ['🎉 Kipipálva a hét!', `Mind a ${x.planned} tervezett edzés megvan. Egészségedre! 🍻`],
+    ], `${x.m.id}|${ws}`)
+    const sent = await sendPush(code, [x.m.id], { kind: 'fun', title, body, url: '/#/stats', tag: `alldone-${ws}` })
+    out.push({ kind: 'alldone', member: x.m.id, sent })
+  }
+}
+
+/** Péntek délután: ha van nyitott sörtartozás, „SörKör mikor?” mindenkinek. */
+async function sorKor(code, today, members, out) {
+  let open = []
+  try { open = await restJson('beer_debts?select=member_id,rounds&status=eq.open', code) } catch { return }
+  if (!open.length) return
+  if (!(await claim(code, `fun|sorkor|${today.date}`))) return
+  const owed = new Map()
+  for (const d of open) owed.set(d.member_id, (owed.get(d.member_id) ?? 0) + d.rounds)
+  const text = [...owed.entries()].map(([id, n]) => `${members.find((m) => m.id === id)?.name ?? '?'} ${n} kör`).join(', ')
+  const body = pick([
+    `Nyitott tartozás: ${text}. Péntek van, csak mondom…`,
+    `${text}. A hétvége pont jó lenne rá 🍻`,
+    `A sörszámláló szerint: ${text}. Ki szervezi?`,
+  ], today.date)
+  const sent = await sendPush(code, members.map((m) => m.id), { kind: 'fun', title: '🍻 SörKör mikor?', body, url: '/#/beer', tag: `sorkor-${today.date}` })
+  out.push({ kind: 'sorkor', sent })
+}
+
+async function funEvents(code, today, members, out) {
+  const inDay = today.min >= 8 * 60 && today.min < 22 * 60
+  if (!inDay) return
+  const ws = addDays(today.date, -(today.wd - 1))
+  const w = await loadWeek(code, ws, today.date)
+  const week = { ...w, ws }
+  await allDone(code, members, week, out)
+  if ([2, 4, 6].includes(today.wd) && today.min < 10 * 60) await morningNudge(code, today, members, week, out)
+  if (today.wd === 4 && today.min >= 12 * 60 && today.min < 13 * 60) await weekStanding(code, today, members, week, out)
+  if (today.wd === 5 && today.min >= 15 * 60 && today.min < 16 * 60) await sorKor(code, today, members, out)
 }
 
 /** Az összes időzített csapat-esemény; mindegyik hibája külön, hogy egy hiba ne állítsa meg a többit. */
@@ -249,5 +365,6 @@ export async function runEvents(code, now, today, out) {
   if (today.wd === 1 && today.min >= 6 * 60) closed = await step('beer', () => closeWeek(code, today, members, out))
   if (today.wd === 1 && today.min >= 8 * 60 && today.min < 11 * 60) await step('weekly', () => weeklySummary(code, today, members, closed, out))
   if (today.min >= 19 * 60 && today.min < 21 * 60) await step('evening', () => eveningNudge(code, today, members, out))
+  await step('fun', () => funEvents(code, today, members, out))
   return errors
 }

@@ -74,8 +74,8 @@ export function BeerPage() {
     try {
       await settleDebt(d.id, status, me!.id)
       const who = memberById(d.member_id)?.name ?? '?'
-      if (status === 'paid') void notify(members.map((m) => m.id).filter((id) => id !== me!.id), 'Sörszámláló', `${d.member_id === me!.id ? `${who} kifizette` : `${me!.name} szerint ${who} kifizette`} a kört (${fmtWeekRange(d.week_start)}). Egészségedre!`, '/#/beer', 'beer')
-      if (status === 'excused') void notify(members.map((m) => m.id).filter((id) => id !== me!.id), 'Sörszámláló', `${me!.name} felmentést adott: ${who}, ${fmtWeekRange(d.week_start)} heti kör.`, '/#/beer', 'beer')
+      if (status === 'paid') void notify(members.map((m) => m.id).filter((id) => id !== me!.id), '🍺 Sörszámláló', `${d.member_id === me!.id ? `${who} kifizette` : `${me!.name} szerint ${who} kifizette`} a kört (${fmtWeekRange(d.week_start)}). Egészségedre!`, '/#/beer', 'beer')
+      if (status === 'excused') void notify(members.map((m) => m.id).filter((id) => id !== me!.id), '🍺 Sörszámláló', `${me!.name} felmentést adott: ${who}, ${fmtWeekRange(d.week_start)} heti kör.`, '/#/beer', 'beer')
       reload()
     } catch (e) {
       toast((e as Error).message, { tone: 'error' })

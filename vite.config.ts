@@ -9,7 +9,7 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'push-sw.js'],
+      includeAssets: ['favicon.svg', 'push-sw.js', 'badge-96.png'],
       manifest: {
         name: 'SportSörKör',
         short_name: 'SportSörKör',
