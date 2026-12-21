@@ -6,7 +6,7 @@ import ExercisePicker from '../components/ExercisePicker'
 import Header from '../components/Header'
 import RestTimer, { startRest, stopRest } from '../components/RestTimer'
 import SubstituteSheet from '../components/SubstituteSheet'
-import { TipsSheet } from '../components/TipsCard'
+import { ExerciseName, TipsSheet } from '../components/TipsCard'
 import { describeSet, fmtDuration, parseDuration, parseNum } from '../lib/format'
 import { RATING_LABEL, recommend } from '../lib/progression'
 import { blockLabel, blocks } from '../lib/superset'
@@ -284,7 +284,7 @@ function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onEr
     <section className="card space-y-2 p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="font-semibold">{ex.name}</h2>
+          <h2 className="font-semibold"><ExerciseName ex={ex} className="underline decoration-zinc-700 decoration-dotted underline-offset-4" /></h2>
           {ex.name_en && <p className="text-xs italic text-zinc-500">{ex.name_en}</p>}
           {prev.length > 0 && (
             <p className="text-xs text-zinc-500">Legutóbb: {prev.map((p) => describeSet(ex, p)).join(', ')}</p>

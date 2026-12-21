@@ -7,6 +7,7 @@ import ExercisePicker from '../components/ExercisePicker'
 import Header from '../components/Header'
 import ReviewCard from '../components/ReviewCard'
 import SubstituteSheet from '../components/SubstituteSheet'
+import { ExerciseName } from '../components/TipsCard'
 import { fetchFinishedSessions } from '../lib/api'
 import { parseNum } from '../lib/format'
 import { reviewTemplate } from '../lib/review'
@@ -182,7 +183,7 @@ export default function TemplateEdit() {
             <div className={`card space-y-2 p-3 ${inBlock ? 'border-accent/35 bg-accent/[0.04]' : ''}`}>
               {inBlock && i === block.start && <div className="flex items-center gap-1.5 text-xs font-semibold text-accent"><Link2 size={13} /> {blockLabel(block.len)} · pihenő a kör végén</div>}
               <div className="flex items-center gap-2">
-                <span className="flex-1 font-semibold">{i + 1}. {ex?.name}</span>
+                <span className="flex-1 font-semibold">{i + 1}. {ex ? <ExerciseName ex={ex} className="underline decoration-zinc-700 decoration-dotted underline-offset-4" /> : null}</span>
                 {own && (
                   <>
                     <button className="icon-btn" onClick={() => setSwapping(te)} aria-label="Csere" title="Csere másik gyakorlatra"><ArrowLeftRight size={17} /></button>

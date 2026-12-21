@@ -1,4 +1,5 @@
 import { CircleAlert, Lightbulb, Wind } from 'lucide-react'
+import { useRef, useState, type ReactNode } from 'react'
 import { howTo, targetsOf } from '../lib/anatomy'
 import { tipsFor } from '../lib/tips'
 import type { Exercise } from '../lib/types'
@@ -44,5 +45,38 @@ export function TipsSheet({ ex, onClose }: { ex: Exercise; onClose: () => void }
         <button className="btn-secondary mt-4 w-full" onClick={onClose}>Bezárás</button>
       </div>
     </div>
+  )
+}
+
+/**
+ * Gyakorlatnév, ami koppintásra vagy hosszú nyomásra megnyitja az ábrát és a technikai tippeket.
+ * (A hosszú nyomásnál a telefon szövegkijelölését és helyi menüjét letiltjuk.)
+ */
+export function ExerciseName({ ex, className = '', children }: { ex: Exercise; className?: string; children?: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const fired = useRef(false)
+  const clear = () => { if (timer.current) clearTimeout(timer.current); timer.current = null }
+  return (
+    <>
+      <button
+        type="button"
+        className={`select-none text-left [-webkit-touch-callout:none] active:opacity-70 ${className}`}
+        title="Koppints vagy nyomd hosszan: ábra és technika"
+        onContextMenu={(e) => e.preventDefault()}
+        onPointerDown={() => {
+          fired.current = false
+          clear()
+          timer.current = setTimeout(() => { fired.current = true; navigator.vibrate?.(20); setOpen(true) }, 450)
+        }}
+        onPointerUp={clear}
+        onPointerLeave={clear}
+        onPointerCancel={clear}
+        onClick={() => { if (!fired.current) setOpen(true) }}
+      >
+        {children ?? ex.name}
+      </button>
+      {open && <TipsSheet ex={ex} onClose={() => setOpen(false)} />}
+    </>
   )
 }

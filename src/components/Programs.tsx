@@ -17,6 +17,7 @@ import type { Exercise, SessionFull } from '../lib/types'
 import { newId } from '../lib/workout'
 import { confirmDialog, toast, useBackToClose } from './Dialogs'
 import { runsOf } from './Running'
+import { ExerciseName } from './TipsCard'
 
 export default function Programs() {
   const [prog, setProg] = useState<Program | null>(null)
@@ -160,7 +161,7 @@ function ProgramSheet({ p, onClose }: { p: Program; onClose: () => void }) {
                 return (
                   <li key={i} className="flex items-baseline gap-2">
                     <span className="w-4 shrink-0 text-xs text-zinc-500">{linkedPrev ? <Link2 size={11} className="text-accent" /> : i + 1}</span>
-                    <span className={`flex-1 ${ex ? '' : 'text-zinc-500 line-through'}`}>{ex?.name ?? (Array.isArray(pe.n) ? pe.n[0] : pe.n)}</span>
+                    <span className={`flex-1 ${ex ? '' : 'text-zinc-500 line-through'}`}>{ex ? <ExerciseName ex={ex} /> : (Array.isArray(pe.n) ? pe.n[0] : pe.n)}</span>
                     <span className="shrink-0 text-right tabular text-zinc-300">{pe.s} × {pe.r ?? pe.note ?? '–'}{pe.r != null && pe.note && <span className="block text-[10px] text-zinc-500">{pe.note}</span>}</span>
                   </li>
                 )
