@@ -21,6 +21,7 @@ const Stats = lazyRetry(() => import('./pages/Stats'))
 const Wrapped = lazyRetry(() => import('./pages/Wrapped'))
 import Profile from './pages/Profile'
 import { BeerPage } from './components/Beer'
+import { ImportRunPage } from './components/Running'
 
 export default function App() {
   const [code, setCode] = useState(getGroupCode())
@@ -123,6 +124,7 @@ function Gate() {
           <Route path="/profile" element={<Profile />} />
           <Route path="/beer" element={<BeerPage />} />
           <Route path="/wrapped/:year?" element={<Wrapped />} />
+          <Route path="/import-run" element={<ImportRunPage />} />
         </Routes>
         </RouteErrors>
       </div>

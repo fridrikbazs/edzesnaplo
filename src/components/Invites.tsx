@@ -67,7 +67,7 @@ export function InviteSheet({ title: initialTitle, templateId, date, time: initi
         from_member: me!.id, to_member: id, template_id: templateId ?? null, title: title.trim() || 'Edzés',
         starts_at: start.toISOString(), note: note.trim() || null,
       })))
-      void notify(to, `${me!.name} edzeni hív`, `${dayLabel(start)} ${timeLabel(start)} – ${title.trim() || 'Edzés'}${note.trim() ? ` · ${note.trim()}` : ''}`)
+      void notify(to, `📅 ${me!.name} edzeni hív`, `${dayLabel(start)} ${timeLabel(start)} – ${title.trim() || 'Edzés'}${note.trim() ? ` · ${note.trim()}` : ''}`)
       onSent?.()
       onClose()
     } catch (e) {
@@ -142,24 +142,24 @@ export function InvitesCard({ refreshKey = 0, onInvite }: { refreshKey?: number;
 
   const accept = (i: Invite) => act(async () => {
     await updateInvite(i.id, { status: 'accepted' })
-    void notify([i.from_member], `${me!.name} jön edzeni!`, `${when(i.starts_at)} – ${i.title}`)
+    void notify([i.from_member], `🙌 ${me!.name} jön edzeni!`, `${when(i.starts_at)} – ${i.title}`)
   })
   const decline = (i: Invite) => act(async () => {
     await updateInvite(i.id, { status: 'declined' })
-    void notify([i.from_member], `${me!.name} most nem ér rá`, `${when(i.starts_at)} – ${i.title}`)
+    void notify([i.from_member], `🙅 ${me!.name} most nem ér rá`, `${when(i.starts_at)} – ${i.title}`)
   })
   const acceptProposal = (i: Invite) => act(async () => {
     await updateInvite(i.id, { status: 'accepted', starts_at: i.proposed_at!, proposed_at: null })
-    void notify([i.to_member], `${me!.name} elfogadta az időpontot`, `${when(i.proposed_at!)} – ${i.title}`)
+    void notify([i.to_member], `👍 ${me!.name} elfogadta az időpontot`, `${when(i.proposed_at!)} – ${i.title}`)
   })
   const rejectProposal = (i: Invite) => act(async () => {
     await updateInvite(i.id, { status: 'declined' })
-    void notify([i.to_member], `${me!.name}: a javasolt időpont nem jó`, `${i.title}`)
+    void notify([i.to_member], `🤔 ${me!.name}: a javasolt időpont nem jó`, `${i.title}`)
   })
   const cancel = (i: Invite) => act(async () => {
     if (!(await confirmDialog('Visszavonod a meghívást?', { ok: 'Visszavonás', danger: true }))) return
     await deleteInvite(i.id)
-    if (i.status !== 'declined') void notify([i.to_member], `${me!.name} visszavonta a meghívást`, `${when(i.starts_at)} – ${i.title}`)
+    if (i.status !== 'declined') void notify([i.to_member], `↩️ ${me!.name} visszavonta a meghívást`, `${when(i.starts_at)} – ${i.title}`)
   })
 
   const now = Date.now() - 2 * 3600e3
@@ -249,7 +249,7 @@ export function InvitesCard({ refreshKey = 0, onInvite }: { refreshKey?: number;
           setProposing(null)
           await act(async () => {
             await updateInvite(i.id, { status: 'proposed', proposed_at: at.toISOString() })
-            void notify([i.from_member], `${me!.name} másik időpontot javasol`, `${when(at.toISOString())} – ${i.title}`)
+            void notify([i.from_member], `🕒 ${me!.name} másik időpontot javasol`, `${when(at.toISOString())} – ${i.title}`)
           })
         }} />
       )}

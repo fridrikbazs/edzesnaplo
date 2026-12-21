@@ -86,7 +86,7 @@ export default async function handler(req, res) {
         && await claim(code, `am|${member}|${today.date}`)) {
         const r = await sendPushDetailed(code, [member], {
           kind: 'reminder',
-          title: 'Ma edzésnap!',
+          title: '💪 Ma edzésnap!',
           body: list.map((e) => describe(e, member, name)).join(' • '),
         })
         await retryLater(code, `am|${member}|${today.date}`, r)
@@ -101,7 +101,7 @@ export default async function handler(req, res) {
         if (!(await claim(code, key))) continue
         const r = await sendPushDetailed(code, [member], {
           kind: 'reminder',
-          title: left >= 55 ? '1 óra múlva edzés' : `${left} perc múlva edzés`,
+          title: left >= 55 ? '⏰ 1 óra múlva edzés' : `⏰ ${left} perc múlva edzés`,
           body: describe(e, member, name),
         })
         await retryLater(code, key, r)

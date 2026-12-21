@@ -1,7 +1,9 @@
-import { ChartNoAxesCombined, Check, PersonStanding, Trophy } from 'lucide-react'
+import { ChartNoAxesCombined, Check, PersonStanding, Swords, Trophy } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { BadgesCard } from '../components/Badges'
+import { Heatmap, HeadToHead } from '../components/Compare'
+import { DeloadCard } from '../components/Deload'
 import BodyMap, { LevelLegend } from '../components/BodyMap'
 import { RunCard } from '../components/Running'
 import { CategoryBars, WeeklyBars, WeeklyLines } from '../components/Charts'
@@ -39,7 +41,8 @@ const PERIODS = [
 
 export default function Stats() {
   const [params, setParams] = useSearchParams()
-  const tab = params.get('tab') === 'body' ? 'body' : params.get('tab') === 'records' ? 'records' : 'charts'
+  const raw = params.get('tab')
+  const tab = raw === 'body' || raw === 'records' || raw === 'vs' ? raw : 'charts'
   const [sessions, setSessions] = useState<SessionFull[] | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
@@ -84,10 +87,18 @@ export default function Stats() {
   return (
     <>
       <Header title="Statisztika" />
-      <div className="grid grid-cols-3 gap-1 p-3 pb-0">
-        <button className={`${tab === 'charts' ? 'chip-on' : 'chip'} flex items-center justify-center gap-2 py-2`} onClick={() => setParams({}, { replace: true })}><ChartNoAxesCombined size={16} strokeWidth={1.75} /> Grafikonok</button>
-        <button className={`${tab === 'body' ? 'chip-on' : 'chip'} flex items-center justify-center gap-2 py-2`} onClick={() => setParams({ tab: 'body' }, { replace: true })}><PersonStanding size={16} strokeWidth={1.75} /> Izomtérkép</button>
-        <button className={`${tab === 'records' ? 'chip-on' : 'chip'} flex items-center justify-center gap-2 py-2`} onClick={() => setParams({ tab: 'records' }, { replace: true })}><Trophy size={16} strokeWidth={1.75} /> Rekordok</button>
+      <div className="grid grid-cols-4 gap-1 p-3 pb-0">
+        {([
+          ['charts', ChartNoAxesCombined, 'Grafikon'],
+          ['body', PersonStanding, 'Izmok'],
+          ['records', Trophy, 'Rekordok'],
+          ['vs', Swords, 'Párbaj'],
+        ] as const).map(([id, Icon, label]) => (
+          <button key={id} className={`${tab === id ? 'chip-on' : 'chip'} flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-xs`}
+            onClick={() => setParams(id === 'charts' ? {} : { tab: id }, { replace: true })}>
+            <Icon size={16} strokeWidth={1.75} /> {label}
+          </button>
+        ))}
       </div>
       {err && (
         <div className="flex items-center gap-2 p-3 pb-0 text-sm">
@@ -97,7 +108,7 @@ export default function Stats() {
       )}
       {!err && refreshing && sessions && <p className="px-3 pt-2 text-xs text-zinc-500">Frissítés…</p>}
       {!sessions && !err && <p className="p-3 text-zinc-500">Betöltés…</p>}
-      {sessions && (tab === 'charts' ? <Charts sessions={sessions} /> : tab === 'records' ? <RecordsWall sessions={sessions} /> : <Body sessions={sessions} />)}
+      {sessions && (tab === 'charts' ? <Charts sessions={sessions} /> : tab === 'records' ? <RecordsWall sessions={sessions} /> : tab === 'vs' ? <HeadToHead sessions={sessions} /> : <Body sessions={sessions} />)}
     </>
   )
 }
@@ -241,6 +252,8 @@ function Charts({ sessions }: { sessions: SessionFull[] }) {
   return (
     <div className="space-y-3 p-3">
       <WeekCard sessions={sessions} />
+      <DeloadCard sessions={sessions} />
+      <section className="card p-3"><Heatmap sessions={sessions} member={me!} title="Edzésnapjaid" /></section>
       <BadgesCard sessions={sessions} />
       <div className="space-y-2">
         <div className="flex gap-2 overflow-x-auto">

@@ -14,9 +14,11 @@ export interface Member {
   weekly_km_goal?: number | null
   /** aktív futóiskola (013 SQL): { id, start: 'YYYY-MM-DD' (hétfő), weekdays } */
   run_plan?: { id: string; start: string; weekdays?: number[] } | null
+  /** fájdalom / sérülés (015-ös SQL) */
+  injuries?: { area: string; level: 'enyhe' | 'erős'; note?: string; since?: string }[] | null
 }
 
-export type NotifyKind = 'invite' | 'reminder' | 'social' | 'activity' | 'beer' | 'weekly'
+export type NotifyKind = 'invite' | 'reminder' | 'social' | 'activity' | 'beer' | 'weekly' | 'fun'
 
 export interface Exercise {
   id: string
@@ -51,6 +53,14 @@ export interface Session {
   started_at: string
   finished_at: string | null
   notes: string | null
+  /** futásadatok (014-es SQL): átlag/max pulzus, lépésszám, szintemelkedés */
+  avg_hr?: number | null
+  max_hr?: number | null
+  steps?: number | null
+  elevation_m?: number | null
+  /** honnan jött: kézi rögzítés, fájl import, Strava */
+  source?: string | null
+  external_id?: string | null
 }
 
 export type Rating = 'easy' | 'ok' | 'hard'
@@ -67,6 +77,8 @@ export interface WorkoutSet {
   duration_s: number | null
   is_warmup: boolean
   done: boolean
+  /** érzett nehézség 6–10 (015-ös SQL), opcionális */
+  rpe?: number | null
 }
 
 /** Egy edzés a gyakorlataival és sorozataival együtt. */
@@ -106,5 +118,19 @@ export interface BeerDebt {
   status: 'open' | 'paid' | 'excused'
   settled_by: string | null
   settled_at: string | null
+  created_at: string
+}
+
+export interface BodyLog {
+  id: string
+  member_id: string
+  logged_on: string
+  weight_kg: number | null
+  waist_cm: number | null
+  chest_cm: number | null
+  hip_cm: number | null
+  arm_cm: number | null
+  thigh_cm: number | null
+  note: string | null
   created_at: string
 }

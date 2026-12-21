@@ -1,4 +1,4 @@
-import { Dumbbell, Footprints, Heart, MessageCircle, Timer } from 'lucide-react'
+import { Activity, Dumbbell, Footprints, Heart, MessageCircle, Timer } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { fmtDateTime, fmtDuration, fmtKm, volume } from '../lib/format'
 import { useApp } from '../lib/store'
@@ -46,7 +46,8 @@ export default function SessionCard({ s, social, onLike, pending }: {
           {st.dur != null && <span className="flex items-center gap-1"><Timer size={14} className="text-zinc-500" />{fmtDuration(st.dur)}</span>}
           {st.vol > 0 && <span className="flex items-center gap-1"><Dumbbell size={14} className="text-zinc-500" />{Math.round(st.vol).toLocaleString('hu-HU')} kg</span>}
           {st.distance > 0 && <span className="flex items-center gap-1"><Footprints size={14} className="text-zinc-500" />{fmtKm(st.distance)}</span>}
-          <span className="text-zinc-500">{st.setCount} sorozat</span>
+          {s.avg_hr ? <span className="flex items-center gap-1"><Activity size={14} className="text-pink-400" />{s.avg_hr} bpm</span> : null}
+          {!(st.distance > 0 && st.vol === 0) && <span className="text-zinc-500">{st.setCount} sorozat</span>}
         </div>
       </Link>
       {social && (

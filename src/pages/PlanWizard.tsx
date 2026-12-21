@@ -7,6 +7,7 @@ import {
   DAY_LABEL, defaultWeekdays, DURATIONS, EQUIPMENT, FOCUS_LABEL, generatePlan, GOALS, SPLITS, splitOptions,
   WEEKDAYS, WEEKDAYS_SHORT, type FocusGroup, type Goal, type SplitId,
 } from '../lib/planner'
+import { areaLabel, injuriesOf, injuryHits } from '../lib/injuries'
 import { analyzeMember, profileComplete, type MuscleId } from '../lib/strength'
 import { useApp } from '../lib/store'
 import { db, must } from '../lib/supabase'
@@ -64,9 +65,12 @@ export default function PlanWizard() {
   const options = splitOptions(weekdays.length || 1)
   const activeSplit = split && options.includes(split) ? split : options[0]
 
+  const injuries = useMemo(() => injuriesOf(me), [me])
   const plan = useMemo(() => weekdays.length ? generatePlan({
     weekdays, split: activeSplit, focus, equipment, exercisesPerDay: perDay, goal,
-  }, exercises) : [], [weekdays, activeSplit, focus, equipment, perDay, goal, exercises])
+    // erős fájdalomnál teljesen, enyhénél csak a fő izomként terhelő gyakorlatokat kerüljük
+    avoid: injuries.length ? (e) => injuryHits(e, injuries).length > 0 : undefined,
+  }, exercises) : [], [weekdays, activeSplit, focus, equipment, perDay, goal, exercises, injuries])
 
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
 
@@ -167,6 +171,11 @@ export default function PlanWizard() {
         {plan.length > 0 && (
           <section className="space-y-2">
             <h2 className="flex items-center gap-2 font-semibold"><Sparkles size={18} className="text-accent" /> A javasolt heti terv</h2>
+            {injuries.length > 0 && (
+              <p className="rounded-xl border border-amber-400/30 bg-amber-400/5 px-3 py-2 text-xs text-amber-200">
+                Kikerülve a jelölt fájdalom miatt: {injuries.map((i) => `${areaLabel(i.area).toLowerCase()} (${i.level})`).join(', ')}. A Profilban módosíthatod.
+              </p>
+            )}
             {plan.map((d) => (
               <div key={d.weekday} className="card space-y-1.5 p-3">
                 <div className="flex items-baseline justify-between">

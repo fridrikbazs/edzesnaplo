@@ -3,9 +3,12 @@
  * Átvételkor a napokból sablonok, a beosztásból heti terv lesz (a gyakorlatokat név szerint keressük;
  * ha egy nincs meg, az elsőként megadott helyettesítőt vesszük).
  */
+import { MORE_PROGRAMS } from './programsMore'
 import type { Exercise } from './types'
 
 export type Level = 'kezdő' | 'középhaladó' | 'haladó'
+/** milyen eszközzel megy: saját testsúly, gépek, szabad súlyok, vagy vegyesen */
+export type Equip = 'testsúlyos' | 'gépes' | 'súlyzós' | 'vegyes'
 export interface ProgramExercise {
   /** gyakorlat neve; tömbnél az első létező számít */
   n: string | string[]
@@ -25,6 +28,7 @@ export interface Program {
   days: number
   weeks: string
   equipment: string
+  kind: Equip
   summary: string
   why: string[]
   progression: string
@@ -35,7 +39,7 @@ export interface Program {
 
 const d = (key: string, name: string, focus: string, exercises: ProgramExercise[]): ProgramDay => ({ key, name, focus, exercises })
 
-export const PROGRAMS: Program[] = [
+const BASE_PROGRAMS: Program[] = [
   {
     id: 'beginner-fb',
     name: 'Kezdő teljes test',
@@ -44,6 +48,7 @@ export const PROGRAMS: Program[] = [
     days: 3,
     weeks: '8–12 hét',
     equipment: 'Rúd, kézisúlyzó, csiga',
+    kind: 'vegyes',
     summary: 'Két váltakozó teljes test edzés (A/B) heti háromszor. Minden fő mozgásminta minden héten többször előkerül.',
     why: [
       'Kezdőként az izmok heti 2–3 ingerre fejlődnek a legjobban, ezért minden edzés teljes test.',
@@ -77,6 +82,7 @@ export const PROGRAMS: Program[] = [
     days: 3,
     weeks: '6–10 hét',
     equipment: 'Csak gépek és csiga',
+    kind: 'gépes',
     summary: 'Teljes test edzés főleg gépeken: könnyű beállítani, kicsi a sérülésveszély, gyorsan lehet emelni a súlyt.',
     why: [
       'A gépek vezetik a mozgást, így a technika helyett az erőkifejtésre lehet figyelni.',
@@ -104,6 +110,7 @@ export const PROGRAMS: Program[] = [
     days: 3,
     weeks: '8–12 hét',
     equipment: 'Rúd, pad, guggolóállvány',
+    kind: 'súlyzós',
     summary: 'Három alapgyakorlat alkalmanként, 5 sorozat 5 ismétléssel. Egyszerű, mérhető, gyors erőnövekedés.',
     why: [
       'Az 5-ös ismétlés az erő és az izom közti jó kompromisszum.',
@@ -133,6 +140,7 @@ export const PROGRAMS: Program[] = [
     days: 4,
     weeks: '8–12 hét',
     equipment: 'Teljes edzőterem',
+    kind: 'vegyes',
     summary: 'Négy nap: kétszer felsőtest, kétszer láb. Minden izom heti kétszer, bőven elég sorozattal.',
     why: [
       'Heti kétszeri edzés izmonként a legjobb arány a fejlődés és a regeneráció között.',
@@ -184,6 +192,7 @@ export const PROGRAMS: Program[] = [
     days: 3,
     weeks: '8–12 hét (6 napon haladóknak)',
     equipment: 'Teljes edzőterem',
+    kind: 'vegyes',
     summary: 'Nyomó-, húzó- és lábnap. Heti 3 nappal kényelmes, haladóként heti 6-tal minden izom kétszer kap.',
     why: [
       'Az egy napon dolgozó izmok együttműködnek (pl. mell, váll, tricepsz), így az edzés hatékony.',
@@ -226,6 +235,7 @@ export const PROGRAMS: Program[] = [
     days: 3,
     weeks: '6–10 hét',
     equipment: 'Két kézisúlyzó, pad vagy szék',
+    kind: 'súlyzós',
     summary: 'Teljes test edzés két kézisúlyzóval és saját testsúllyal. A végén egy rövid kör az állóképességért.',
     why: [
       'Kevés súllyal az ismétlésszám és a lassú, kontrollált leengedés adja az ingert.',
@@ -260,6 +270,7 @@ export const PROGRAMS: Program[] = [
     days: 2,
     weeks: 'futóterv mellé, folyamatosan',
     equipment: 'Edzőterem',
+    kind: 'vegyes',
     summary: 'Két rövid, futóbarát erőedzés: láb és törzs stabilitás, sérülésmegelőzés. Futótervvel együtt ideális.',
     why: [
       'Az erősebb farizom, combhajlító és vádli csökkenti a futósérülések kockázatát.',
@@ -286,6 +297,41 @@ export const PROGRAMS: Program[] = [
     ],
   },
 ]
+
+const LEVEL_ORDER: Level[] = ['kezdő', 'középhaladó', 'haladó']
+/** Összes program szint szerint rendezve (szinten belül a megadás sorrendjében). */
+export const PROGRAMS: Program[] = [...BASE_PROGRAMS, ...MORE_PROGRAMS]
+  .map((p, i) => ({ p, i }))
+  .sort((a, b) => LEVEL_ORDER.indexOf(a.p.level) - LEVEL_ORDER.indexOf(b.p.level) || a.i - b.i)
+  .map((x) => x.p)
+
+export const EQUIP_LABEL: Record<Equip, string> = { testsúlyos: 'Testsúlyos', gépes: 'Gépes', súlyzós: 'Súlyzós', vegyes: 'Vegyes' }
+
+/**
+ * Egy edzésnap becsült hossza percben: bemelegítés + sorozatonként munka (ismétlésenként ~3,5 mp + beállás)
+ * és pihenő az ismétlésszám szerint (nehéz sorozat után több). Szuperszettben a pihenő csak a kör végén van.
+ */
+export function dayMinutes(day: ProgramDay): number {
+  const rest = (r: number | null) => (r == null ? 45 : r <= 5 ? 180 : r <= 8 ? 135 : r <= 12 ? 90 : 60)
+  const work = (r: number | null) => (r == null ? 40 : r * 3.5 + 15)
+  let sec = 5 * 60 // bemelegítés
+  const ex = day.exercises
+  for (let i = 0; i < ex.length; i++) {
+    const pe = ex[i]
+    const lastInBlock = pe.ss == null || ex[i + 1]?.ss !== pe.ss
+    sec += pe.s * work(pe.r) + (lastInBlock ? pe.s * rest(pe.r) : pe.s * 15) + 45 // átállás gyakorlatonként
+  }
+  return Math.round(sec / 60 / 5) * 5
+}
+
+/** A program napjainak hossza: legrövidebb–leghosszabb. */
+export function programMinutes(p: Program): [number, number] {
+  const m = p.dayList.map(dayMinutes)
+  return [Math.min(...m), Math.max(...m)]
+}
+export type Length = 'rövid' | 'közepes' | 'hosszú'
+export const lengthOf = (p: Program): Length => { const max = programMinutes(p)[1]; return max <= 45 ? 'rövid' : max <= 60 ? 'közepes' : 'hosszú' }
+export const minutesText = (p: Program) => { const [a, b] = programMinutes(p); return a === b ? `~${a} perc` : `${a}–${b} perc` }
 
 /** A programgyakorlat feloldása a tényleges gyakorlatra (név szerint). */
 export function resolveExercise(pe: ProgramExercise, byName: Map<string, Exercise>): Exercise | null {

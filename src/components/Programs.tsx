@@ -2,13 +2,15 @@
  * Kész programok és futóiskolák: böngészés, részletes lebontás, átvétel heti tervként,
  * illetve futóterv indítása (a haladást a rögzített futásokból számoljuk).
  */
-import { BookOpen, Check, ChevronDown, Dumbbell, Footprints, Link2, Play, Square } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, Clock, Dumbbell, Footprints, Link2, Play, Square } from 'lucide-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fetchFinishedSessions, fetchPlans } from '../lib/api'
 import { withCache } from '../lib/cache'
 import { defaultWeekdays, WEEKDAYS, WEEKDAYS_SHORT } from '../lib/planner'
-import { LEVEL_STYLE, PROGRAMS, resolveExercise, type Program } from '../lib/programs'
+import { areaLabel, injuriesOf, injuryHits } from '../lib/injuries'
+import { plannedMuscleSets } from '../lib/muscleSets'
+import { dayMinutes, EQUIP_LABEL, LEVEL_STYLE, lengthOf, minutesText, PROGRAMS, resolveExercise, type Equip, type Length, type Level, type Program } from '../lib/programs'
 import { KIND_LABEL, KIND_STYLE, RUN_PLANS, weekIndex, weekStartOf, type RunPlan } from '../lib/runPlans'
 import { useStartWorkout } from '../lib/start'
 import { useApp } from '../lib/store'
@@ -22,6 +24,7 @@ import { ExerciseName } from './TipsCard'
 export default function Programs() {
   const [prog, setProg] = useState<Program | null>(null)
   const [run, setRun] = useState<RunPlan | null>(null)
+  const [runLevel, setRunLevel] = useState<Level | null>(null)
   const { me } = useApp()
   return (
     <div className="space-y-4 p-3">
@@ -29,34 +32,79 @@ export default function Programs() {
       <section className="space-y-2">
         <h2 className="label flex items-center gap-1.5"><Dumbbell size={13} /> Edzésprogramok</h2>
         <p className="text-xs text-zinc-500">Kész, átgondolt felépítés. Átvételkor a napokból sablonok, a beosztásból heti terv lesz; utána bármit átírhatsz.</p>
-        {PROGRAMS.map((p) => (
-          <button key={p.id} className="card w-full space-y-1 p-3 text-left active:bg-white/5" onClick={() => setProg(p)}>
-            <div className="flex items-center gap-2">
-              <span className="flex-1 font-semibold">{p.name}</span>
-              <span className={`rounded-full border px-2 py-0.5 text-[11px] ${LEVEL_STYLE[p.level]}`}>{p.level}</span>
-            </div>
-            <div className="text-xs text-zinc-400">heti {p.days} nap · {p.weeks} · {p.equipment}</div>
-            <div className="text-sm text-zinc-300">{p.goal}</div>
-          </button>
-        ))}
+        <ProgramList onOpen={setProg} />
       </section>
       <section className="space-y-2">
         <h2 className="label flex items-center gap-1.5"><Footprints size={13} /> Futóiskola</h2>
         <p className="text-xs text-zinc-500">Hétről hétre felépített futótervek. A futásaidat ugyanúgy rögzíted, az app magától számolja, hol tartasz.</p>
-        {RUN_PLANS.map((r) => (
+        <Filter value={runLevel} onChange={setRunLevel} options={LEVELS} all="Minden szint" />
+        {RUN_PLANS.filter((r) => !runLevel || r.level === runLevel).map((r) => (
           <button key={r.id} className="card w-full space-y-1 p-3 text-left active:bg-white/5" onClick={() => setRun(r)}>
             <div className="flex items-center gap-2">
               <span className="flex-1 font-semibold">{r.name}</span>
               {me!.run_plan?.id === r.id && <span className="chip-on px-2 py-0 text-[11px]">folyamatban</span>}
               <span className={`rounded-full border px-2 py-0.5 text-[11px] ${LEVEL_STYLE[r.level]}`}>{r.level}</span>
             </div>
-            <div className="text-xs text-zinc-400">{r.weeks.length} hét · heti {r.perWeek} futás</div>
+            <div className="text-xs text-zinc-400">{r.weeks.length} hét · heti {r.perWeek} futás{r.tag ? ` · ${r.tag}` : ''}</div>
             <div className="text-sm text-zinc-300">{r.goal}</div>
           </button>
         ))}
       </section>
       {prog && <ProgramSheet p={prog} onClose={() => setProg(null)} />}
       {run && <RunPlanSheet r={run} onClose={() => setRun(null)} />}
+    </div>
+  )
+}
+
+const LEVELS: [Level, string][] = [['kezdő', 'Kezdő'], ['középhaladó', 'Középhaladó'], ['haladó', 'Haladó']]
+const KINDS = Object.entries(EQUIP_LABEL) as [Equip, string][]
+const LENGTHS: [Length, string][] = [['rövid', '≤ 45 perc'], ['közepes', '45–60 perc'], ['hosszú', '60+ perc']]
+const DAYS: [string, string][] = [['2', '2 nap'], ['3', '3 nap'], ['4', '4 nap'], ['5', '5+ nap']]
+
+function Filter<T extends string>({ value, onChange, options, all }: { value: T | null; onChange: (v: T | null) => void; options: [T, string][]; all: string }) {
+  return (
+    <div className="-mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5">
+      <button className={`${value == null ? 'chip-on' : 'chip'} shrink-0 text-xs`} onClick={() => onChange(null)}>{all}</button>
+      {options.map(([v, l]) => (
+        <button key={v} className={`${value === v ? 'chip-on' : 'chip'} shrink-0 text-xs`} aria-pressed={value === v} onClick={() => onChange(value === v ? null : v)}>{l}</button>
+      ))}
+    </div>
+  )
+}
+
+/** Programlista szűrőkkel: szint, eszköz, edzéshossz, heti napok száma. */
+function ProgramList({ onOpen }: { onOpen: (p: Program) => void }) {
+  const [level, setLevel] = useState<Level | null>(null)
+  const [kind, setKind] = useState<Equip | null>(null)
+  const [len, setLen] = useState<Length | null>(null)
+  const [days, setDays] = useState<string | null>(null)
+  const list = PROGRAMS.filter((p) => (!level || p.level === level) && (!kind || p.kind === kind) && (!len || lengthOf(p) === len)
+    && (!days || (days === '5' ? p.days >= 5 : p.days === Number(days))))
+  return (
+    <div className="space-y-2">
+      <div className="space-y-1.5">
+        <Filter value={level} onChange={setLevel} options={LEVELS} all="Minden szint" />
+        <Filter value={kind} onChange={setKind} options={KINDS} all="Minden eszköz" />
+        <Filter value={len} onChange={setLen} options={LENGTHS} all="Bármilyen hossz" />
+        <Filter value={days} onChange={setDays} options={DAYS} all="Bármennyi nap" />
+      </div>
+      <p className="text-[11px] text-zinc-500">{list.length} program{list.length < PROGRAMS.length ? ` a ${PROGRAMS.length}-ból` : ''}</p>
+      {list.length === 0 && <p className="card p-3 text-sm text-zinc-400">Ilyen kombináció nincs. Lazíts egy szűrőn.</p>}
+      {list.map((p) => (
+        <button key={p.id} className="card w-full space-y-1 p-3 text-left active:bg-white/5" onClick={() => onOpen(p)}>
+          <div className="flex items-center gap-2">
+            <span className="flex-1 font-semibold">{p.name}</span>
+            <span className="rounded-full border border-line-2 px-2 py-0.5 text-[11px] text-zinc-300">{EQUIP_LABEL[p.kind]}</span>
+            <span className={`rounded-full border px-2 py-0.5 text-[11px] ${LEVEL_STYLE[p.level]}`}>{p.level}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-2 text-xs text-zinc-400">
+            <span>heti {p.days} nap</span><span>·</span>
+            <span className="flex items-center gap-1"><Clock size={11} />{minutesText(p)}</span><span>·</span>
+            <span>{p.weeks}</span>
+          </div>
+          <div className="text-sm text-zinc-300">{p.goal}</div>
+        </button>
+      ))}
     </div>
   )
 }
@@ -92,6 +140,7 @@ function DayPicker({ value, onChange, max }: { value: number[]; onChange: (v: nu
 function ProgramSheet({ p, onClose }: { p: Program; onClose: () => void }) {
   const { me, exercises } = useApp()
   const nav = useNavigate()
+  const injuries = injuriesOf(me)
   const byName = useMemo(() => new Map(exercises.map((e) => [e.name.toLowerCase(), e])), [exercises])
   const [weekdays, setWeekdays] = useState(defaultWeekdays(p.rotation.length))
   const [hasActive, setHasActive] = useState(false)
@@ -142,7 +191,8 @@ function ProgramSheet({ p, onClose }: { p: Program; onClose: () => void }) {
         <h2 className="flex-1 text-lg font-semibold">{p.name}</h2>
         <span className={`rounded-full border px-2 py-0.5 text-[11px] ${LEVEL_STYLE[p.level]}`}>{p.level}</span>
       </div>
-      <p className="mt-1 text-xs text-zinc-400">heti {p.days} nap · {p.weeks} · {p.equipment}</p>
+      <p className="mt-1 text-xs text-zinc-400">heti {p.days} nap · {minutesText(p)} / edzés · {p.weeks}</p>
+      <p className="text-xs text-zinc-400">{EQUIP_LABEL[p.kind]} · {p.equipment}</p>
       <p className="mt-2 text-sm text-zinc-200">{p.summary}</p>
 
       <h3 className="label mb-1 mt-4">Miért így?</h3>
@@ -152,16 +202,17 @@ function ProgramSheet({ p, onClose }: { p: Program; onClose: () => void }) {
       <div className="space-y-2">
         {p.dayList.map((d) => (
           <div key={d.key} className="rounded-2xl border border-line bg-panel-2 p-3">
-            <div className="font-semibold">{d.name}</div>
+            <div className="flex items-baseline gap-2"><span className="flex-1 font-semibold">{d.name}</span><span className="flex items-center gap-1 text-xs text-zinc-500"><Clock size={11} />~{dayMinutes(d)} perc</span></div>
             <div className="mb-1.5 text-xs text-zinc-500">{d.focus}</div>
             <ol className="space-y-1 text-sm">
               {d.exercises.map((pe, i) => {
                 const ex = resolveExercise(pe, byName)
                 const linkedPrev = i > 0 && pe.ss != null && d.exercises[i - 1].ss === pe.ss
+                const hurt = ex ? injuryHits(ex, injuries) : []
                 return (
                   <li key={i} className="flex items-baseline gap-2">
                     <span className="w-4 shrink-0 text-xs text-zinc-500">{linkedPrev ? <Link2 size={11} className="text-accent" /> : i + 1}</span>
-                    <span className={`flex-1 ${ex ? '' : 'text-zinc-500 line-through'}`}>{ex ? <ExerciseName ex={ex} /> : (Array.isArray(pe.n) ? pe.n[0] : pe.n)}</span>
+                    <span className={`flex-1 ${ex ? '' : 'text-zinc-500 line-through'}`}>{ex ? <ExerciseName ex={ex} /> : (Array.isArray(pe.n) ? pe.n[0] : pe.n)}{hurt.length > 0 && <span className={`ml-1.5 text-[11px] ${hurt.some((h) => h.level === 'erős') ? 'text-red-300' : 'text-amber-300'}`}>⚠ {hurt.map((h) => areaLabel(h.area).toLowerCase()).join(', ')}</span>}</span>
                     <span className="shrink-0 text-right tabular text-zinc-300">{pe.s} × {pe.r ?? pe.note ?? '–'}{pe.r != null && pe.note && <span className="block text-[10px] text-zinc-500">{pe.note}</span>}</span>
                   </li>
                 )
@@ -175,6 +226,8 @@ function ProgramSheet({ p, onClose }: { p: Program; onClose: () => void }) {
       <h3 className="label mb-1 mt-4">Haladás</h3>
       <p className="text-sm text-zinc-300">{p.progression}</p>
 
+      <ProgramVolume p={p} byName={byName} />
+
       <h3 className="label mb-1 mt-4">Melyik napokon? ({p.rotation.length})</h3>
       <DayPicker value={weekdays} onChange={setWeekdays} max={p.rotation.length} />
       <p className="mt-1 text-xs text-zinc-500">Sorrend: {p.rotation.map((k) => p.dayList.find((d) => d.key === k)?.name).join(' → ')}</p>
@@ -185,6 +238,33 @@ function ProgramSheet({ p, onClose }: { p: Program; onClose: () => void }) {
       )}
       <button className="btn mt-4 w-full" disabled={busy} onClick={adopt}><BookOpen size={18} /> {busy ? 'Mentés…' : 'Program átvétele'}</button>
     </Sheet>
+  )
+}
+
+/** Heti munkasorozatok izomcsoportonként a program beosztása szerint (a heti napok sorrendjével számolva). */
+function ProgramVolume({ p, byName }: { p: Program; byName: Map<string, Exercise> }) {
+  const rows = useMemo(() => plannedMuscleSets(p.rotation.flatMap((k) => p.dayList.find((d) => d.key === k)?.exercises ?? [])
+    .map((pe) => ({ ex: resolveExercise(pe, byName), sets: pe.s }))
+    .filter((x): x is { ex: Exercise; sets: number } => Boolean(x.ex))), [p, byName])
+  if (!rows.some((r) => r.sets > 0)) return null
+  const scale = Math.max(30, ...rows.map((r) => r.sets + 2))
+  return (
+    <>
+      <h3 className="label mb-1 mt-4">Heti sorozat izmonként</h3>
+      <div className="space-y-1">
+        {rows.map((r) => (
+          <div key={r.id} className="flex items-center gap-2 text-xs">
+            <span className="w-16 shrink-0 text-zinc-300">{r.label}</span>
+            <div className="relative h-2.5 flex-1 overflow-hidden rounded-full bg-white/5">
+              {r.max > 0 && <div className="absolute inset-y-0 bg-accent/15" style={{ left: `${(r.min / scale) * 100}%`, width: `${((r.max - r.min) / scale) * 100}%` }} />}
+              <div className="absolute inset-y-0.5 left-0 rounded-full bg-accent/80" style={{ width: `${Math.min(100, (r.sets / scale) * 100)}%` }} />
+            </div>
+            <span className="w-8 shrink-0 text-right tabular text-zinc-300">{r.sets.toLocaleString('hu-HU')}</span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-1 text-[11px] text-zinc-500">A halvány sáv az izomépítéshez ajánlott heti tartomány. {p.level === 'kezdő' ? 'Kezdőként a sáv alja vagy kicsit kevesebb is bőven fejleszt.' : 'A segítő izmok (pl. tricepsz nyomásnál) fél sorozatnak számítanak.'}</p>
+    </>
   )
 }
 

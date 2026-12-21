@@ -41,7 +41,7 @@ function save() {
   for (const l of listeners) l()
 }
 
-const OPTIONAL_COLUMNS = ['superset_group']
+const OPTIONAL_COLUMNS = ['superset_group', 'avg_hr', 'max_hr', 'steps', 'elevation_m', 'source', 'external_id', 'rpe']
 const isolated = (patch: Row) => OPTIONAL_COLUMNS.some((c) => c in patch)
 
 /** Új művelet a sor végére. Az egymást követő frissítéseket összevonja. */

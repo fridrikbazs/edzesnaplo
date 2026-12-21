@@ -1,8 +1,10 @@
 import { confirmDialog, toast } from '../components/Dialogs'
-import { Heart, Link2, Pencil, Play, Send, X } from 'lucide-react'
+import { Heart, Image as ImageIcon, Link2, Pencil, Play, Send, Share2, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { canvasFile, drawShareCard, shareFile, shareStats } from '../lib/shareCard'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Header from '../components/Header'
+import { RunMetricsCard, runsOf } from '../components/Running'
 import { sessionStats } from '../components/SessionCard'
 import { addComment, deleteComment, fetchComments, fetchSessionFull } from '../lib/api'
 import { describeSet, e1rm, fmtDateTime, fmtDuration, fmtKg, fmtKm, pace } from '../lib/format'
@@ -62,6 +64,11 @@ export default function SessionDetail() {
           {!s.finished_at && mine && <Link to={`/workout/${s.id}`} className="btn mt-3 w-full"><Play size={18} strokeWidth={2} /> Folytatás</Link>}
         </div>
 
+        {s.finished_at && (() => {
+          const run = runsOf([s], s.member_id, exerciseById)[0]
+          return run ? <RunMetricsCard session={s} distanceM={run.distanceM} durationS={run.durationS} mine={mine} /> : null
+        })()}
+
         {(() => {
           const g = s.session_exercises.map((x) => x.superset_group)
           const card = (se: (typeof s.session_exercises)[number]) => {
@@ -95,6 +102,8 @@ export default function SessionDetail() {
             </div>
           ))
         })()}
+
+        {s.finished_at && <ShareButton s={s} />}
 
         {s.finished_at && <SocialSection sessionId={s.id} mine={mine} owner={s} />}
 
@@ -156,7 +165,7 @@ function SocialSection({ sessionId, mine, owner }: { sessionId: string; mine: bo
       setText('')
       // a gazda és a beszélgetés többi résztvevője kap értesítést
       const to = [...new Set([owner.member_id, ...(comments ?? []).map((x) => x.member_id)])].filter((id) => id !== me!.id)
-      void notify(to, `${me!.name} kommentelt`, `${owner.name}: „${body.slice(0, 120)}”`, `/#/session/${sessionId}`, 'social')
+      void notify(to, `💬 ${me!.name} kommentelt`, `${owner.name}: „${body.slice(0, 120)}”`, `/#/session/${sessionId}`, 'social')
       setErr(null)
     } catch (e) {
       setErr(`Nem sikerült elküldeni: ${(e as Error).message}`)
@@ -206,5 +215,44 @@ function SocialSection({ sessionId, mine, owner }: { sessionId: string; mine: bo
       </form>
       {err && <p className="text-sm text-red-400">{err}</p>}
     </section>
+  )
+}
+
+/** Edzéskártya képként: előnézet, majd megosztás (WhatsApp, Insta story…) vagy letöltés. */
+function ShareButton({ s }: { s: SessionFull }) {
+  const { memberById, exerciseById } = useApp()
+  const [img, setImg] = useState<{ url: string; file: File } | null>(null)
+  const [busy, setBusy] = useState(false)
+  async function open() {
+    setBusy(true)
+    try {
+      const c = drawShareCard({ session: s, member: memberById(s.member_id), exerciseById, stats: shareStats(s, exerciseById) })
+      const file = await canvasFile(c, s.name)
+      setImg({ url: URL.createObjectURL(file), file })
+    } catch (e) {
+      toast((e as Error).message, { tone: 'error' })
+    } finally { setBusy(false) }
+  }
+  function close() {
+    if (img) URL.revokeObjectURL(img.url)
+    setImg(null)
+  }
+  return (
+    <>
+      <button className="btn-secondary w-full" onClick={open} disabled={busy}><ImageIcon size={16} /> {busy ? 'Készül…' : 'Megosztás képként'}</button>
+      {img && (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-black/85 p-4" onClick={close}>
+          <img src={img.url} alt="Edzéskártya" className="max-h-[70vh] w-auto rounded-2xl border border-line-2" onClick={(e) => e.stopPropagation()} />
+          <div className="flex w-full max-w-sm gap-2" onClick={(e) => e.stopPropagation()}>
+            <button className="btn-secondary flex-1" onClick={close}>Mégse</button>
+            <button className="btn flex-1" onClick={async () => {
+              const r = await shareFile(img.file, s.name)
+              if (r === 'downloaded') toast('A kép letöltve.', { tone: 'ok' })
+              if (r !== 'cancelled') close()
+            }}><Share2 size={16} /> Megosztás</button>
+          </div>
+        </div>
+      )}
+    </>
   )
 }

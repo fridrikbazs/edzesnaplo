@@ -34,6 +34,10 @@ function withTimeout<T>(p: Promise<T>, ms: number, msg: string): Promise<T> {
 
 const WANT = 'edzesnaplo.push.wanted'
 
+const ANDROID_HELP = /iphone|ipad|ipod/i.test(typeof navigator !== 'undefined' ? navigator.userAgent : '')
+  ? 'Nem jelent meg az engedélykérés. iPhone-on: Beállítások → Értesítések → SportSörKör → Értesítések engedélyezése, majd zárd be és nyisd meg újra az appot, és nyomd meg újra a gombot.'
+  : 'Nem jelent meg az engedélykérés (a Chrome néha elrejti). Engedélyezd kézzel: nyomd hosszan az app ikonját → Alkalmazásinfó (ⓘ) → Értesítések → mindent engedélyez. Ha ott már engedélyezve van: Chrome → Beállítások → Webhelybeállítások → Értesítések, kapcsold ki a „Halkabb üzenetküldés”-t, és ha az oldal a Letiltva listában van, engedélyezd. Utána zárd be teljesen az appot, nyisd meg újra, és nyomd meg újra a gombot.'
+
 function sameKey(sub: PushSubscription): boolean {
   const k = sub.options?.applicationServerKey
   if (!k || !PUBLIC_KEY) return true // nem tudjuk ellenőrizni
@@ -101,9 +105,15 @@ export async function testPush(memberId: string): Promise<PushTestResult> {
 export async function enablePush(memberId: string, step: (s: string) => void = () => {}): Promise<void> {
   if (!pushSupported()) throw new Error('Ez a böngésző nem támogatja az értesítéseket.')
   if (!PUBLIC_KEY) throw new Error('Az értesítések még nincsenek beállítva (VAPID kulcs hiányzik a Vercelen).')
-  step('Engedélyezd az értesítéseket a felugró kérdésnél (Chrome-ban lehet, hogy csak egy kis harang ikon jelenik meg a címsorban).')
-  const perm = await Notification.requestPermission()
-  if (perm !== 'granted') throw new Error('Nem engedélyezted az értesítéseket. Chrome: a címsor melletti ikon (vagy hosszan nyomva az app ikonját: Alkalmazásinfó) → Értesítések → Engedélyezés, utána próbáld újra.')
+  if (Notification.permission !== 'granted') {
+    step('Engedélyezd az értesítéseket a felugró kérdésnél.')
+    // telepített appban a Chrome néha csendben elnyeli a kérdést (nincs címsor, ahol a harang megjelenne):
+    // ilyenkor ne várjunk örökké, hanem mondjuk meg, hol lehet kézzel engedélyezni
+    const perm = await withTimeout(Notification.requestPermission(), 12000, ANDROID_HELP).catch((e) => {
+      throw new Error((e as Error).message === ANDROID_HELP ? ANDROID_HELP : (e as Error).message)
+    })
+    if (perm !== 'granted') throw new Error(`Nem engedélyezted az értesítéseket. ${ANDROID_HELP}`)
+  }
   step('Feliratkozás…')
   const reg = await withTimeout(navigator.serviceWorker.ready, 10000, 'Az app háttérfolyamata (service worker) nem indult el. Zárd be teljesen az appot, nyisd meg újra, és próbáld újra.')
   let sub = await reg.pushManager.getSubscription()
@@ -154,6 +164,14 @@ export const NOTIFY_KINDS: { kind: NotifyKind; label: string; hint: string }[] =
   { kind: 'social', label: 'Lájk és komment', hint: 'reakciók a saját edzéseidre' },
   { kind: 'beer', label: 'Sörszámláló', hint: 'ki tartozik körrel, ki fizette ki' },
   { kind: 'weekly', label: 'Heti összefoglaló', hint: 'hétfő reggel a múlt hét számai' },
+  { kind: 'fun', label: 'Ugratások és motiváció', hint: '„Ma egy kondi? 👀”, heti állás, kész a heti terv, SörKör mikor? (hetente pár darab)' },
+]
+
+/** A beállítások csoportjai a Profilban: közösségi, személyes, szórakoztató. */
+export const NOTIFY_GROUPS: { id: string; label: string; hint: string; kinds: NotifyKind[] }[] = [
+  { id: 'community', label: 'Közösségi', hint: 'mit csinál a csapat', kinds: ['invite', 'activity', 'social', 'beer'] },
+  { id: 'personal', label: 'Személyes', hint: 'a saját edzéseid és terved', kinds: ['reminder', 'weekly'] },
+  { id: 'fun', label: 'Szórakoztató', hint: 'ugratás és motiváció, hetente pár darab', kinds: ['fun'] },
 ]
 
 /** Értesítési beállítás mentése (a tag összes eszközére érvényes). */

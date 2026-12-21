@@ -2,6 +2,7 @@ import { CalendarCheck, CircleCheck, CircleUserRound, Flame, Footprints, Heart, 
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BeerCard } from '../components/Beer'
+import { DeloadCard } from '../components/Deload'
 import { RunPlanCard } from '../components/Programs'
 import WrappedBanner, { wrappedYear } from '../components/WrappedBanner'
 import Header from '../components/Header'
@@ -96,6 +97,7 @@ export default function Feed() {
         <ActivityCard />
 
         <BeerCard />
+        <DeloadCard />
 
         <section>
           <h2 className="label mb-2">Ezen a héten</h2>

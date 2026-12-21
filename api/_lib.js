@@ -38,7 +38,7 @@ export async function checkCode(code) {
 }
 
 /** Értesítés-típusok; a tag a profiljában egyenként kikapcsolhatja őket (members.notify_prefs). */
-export const KINDS = ['invite', 'reminder', 'social', 'activity', 'beer', 'weekly']
+export const KINDS = ['invite', 'reminder', 'social', 'activity', 'beer', 'weekly', 'fun']
 
 /** Kiszűri azokat, akik ezt a típust kikapcsolták. Ha a 009-es SQL még nincs lefuttatva, mindenki marad. */
 export async function allowed(code, ids, kind) {
@@ -100,6 +100,8 @@ export async function sendPushDetailed(code, memberIds, msg) {
     body: String(msg.body || '').slice(0, 200),
     url: typeof msg.url === 'string' && msg.url.startsWith('/') ? msg.url : '/',
     tag: typeof msg.tag === 'string' ? msg.tag.slice(0, 60) : undefined,
+    // a service worker ez alapján választ rezgést, gombokat
+    kind: KINDS.includes(msg.kind) ? msg.kind : undefined,
   })
   webpush.setVapidDetails(env.subject, env.pub, env.priv)
   // emlékeztető és meghívás: „high”, hogy az Android akkukímélője ne tartsa vissza

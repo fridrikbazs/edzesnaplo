@@ -26,7 +26,7 @@ export default async function handler(req, res) {
   if (!to.length) return res.status(400).json({ error: 'Nincs címzett' })
   try {
     const msg = body.test
-      ? { title: 'SportSörKör teszt', body: 'Ha ezt látod, az értesítések működnek ezen az eszközön. 💪', url: '/#/profile', tag: 'test', force: true, urgency: 'high' }
+      ? { title: '✅ SportSörKör teszt', body: 'Ha ezt látod, az értesítések működnek ezen az eszközön. 💪', url: '/#/profile', tag: 'test', force: true, urgency: 'high' }
       : body
     const r = await sendPushDetailed(code, to, msg)
     return res.status(200).json(body.test ? { ...r, diag } : { sent: r.sent, failed: r.failed })
