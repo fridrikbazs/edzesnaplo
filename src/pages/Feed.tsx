@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { BeerCard } from '../components/Beer'
 import { DeloadCard } from '../components/Deload'
+import { missingBasics } from '../lib/strength'
 import { RunPlanCard } from '../components/Programs'
 import WrappedBanner, { wrappedYear } from '../components/WrappedBanner'
 import Header from '../components/Header'
@@ -72,7 +73,12 @@ export default function Feed() {
     <>
       <Header
         title={`Szia, ${me!.name}!`}
-        right={<Link to="/profile" className="icon-btn text-zinc-300" aria-label="Profil"><CircleUserRound size={24} strokeWidth={1.5} /></Link>}
+        right={
+          <Link to="/profile" className="icon-btn relative text-zinc-300" aria-label={missingBasics(me!) ? 'Profil (hiányzó adatok)' : 'Profil'}>
+            <CircleUserRound size={24} strokeWidth={1.5} />
+            {missingBasics(me!) && <span className="absolute -right-0.5 -top-0.5 grid h-4 w-4 place-items-center rounded-full bg-amber-400 text-[11px] font-black leading-none text-black ring-2 ring-black">!</span>}
+          </Link>
+        }
       />
       <div className="space-y-5 p-3">
         {active && <ActiveCard active={active} onChange={() => { setActive(null); setReload((k) => k + 1) }} />}
