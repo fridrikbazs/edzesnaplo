@@ -5,6 +5,7 @@ import Header from '../components/Header'
 import { parseNum } from '../lib/format'
 import { exportCsv, exportJson } from '../lib/export'
 import { wrappedYear } from '../components/WrappedBanner'
+import { BodyLogCard, InjuryCard, TrainingPrefsCard } from '../components/BodyLog'
 import { currentSubscription, disablePush, enablePush, isIosBrowser, NOTIFY_GROUPS, NOTIFY_KINDS, pushConfigured, pushSupported, saveNotifyPrefs, testPush, type PushTestResult } from '../lib/push'
 import type { NotifyKind } from '../lib/types'
 import { useApp } from '../lib/store'
@@ -80,6 +81,9 @@ export default function Profile() {
           {bmi && <p className="text-sm text-zinc-400">BMI: {bmi.toFixed(1)}</p>}
           <p className={`text-sm ${msg ? (msg.ok ? 'text-emerald-400' : 'text-red-400') : 'text-zinc-500'}`}>{busy ? 'Mentés…' : msg ? msg.text : 'A változások automatikusan mentődnek.'}</p>
         </div>
+        <BodyLogCard />
+        <InjuryCard />
+        <TrainingPrefsCard />
         <RunGoalCard />
         <PushCard memberId={me!.id} />
         <BackupCard />

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Check, Flame, ChevronDown, ChevronUp, EllipsisVertical, History as HistoryIcon, Lightbulb, Link2, Timer, Trash2, Trophy, Unlink, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, Check, Flame, ChevronDown, ChevronUp, EllipsisVertical, History as HistoryIcon, Lightbulb, Link2, Timer, Trash2, Trophy, Unlink, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { choose, confirmDialog, toast as showToast } from '../components/Dialogs'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
@@ -8,7 +8,8 @@ import RestTimer, { startRest, stopRest } from '../components/RestTimer'
 import SubstituteSheet from '../components/SubstituteSheet'
 import { ExerciseName, TipsSheet } from '../components/TipsCard'
 import { describeSet, fmtDuration, fmtKg, parseDuration, parseNum } from '../lib/format'
-import { RATING_LABEL, recommend } from '../lib/progression'
+import { RATING_LABEL, ratingFromRpe, recommend, weightStep } from '../lib/progression'
+import { deloadActive, deloadWeight } from '../lib/deload'
 import { blockLabel, blocks } from '../lib/superset'
 import { fetchHistory, recordsBroken, withSession, type History } from '../lib/records'
 import { useApp } from '../lib/store'
@@ -18,6 +19,8 @@ import {
   swapExercise, toggleSuperset, updateSet, useDraft, type DraftExercise, type DraftSet,
   propagateValues, addWarmups, warmupPlan,
 } from '../lib/workout'
+import { areaLabel, injuriesOf, injuryHits } from '../lib/injuries'
+import { rpeEnabled } from '../components/BodyLog'
 
 export default function Workout() {
   const { id } = useParams()
@@ -32,6 +35,7 @@ export default function Workout() {
   const [toast, setToast] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const now = useNow()
+  const [deload] = useState(() => deloadActive())
 
   useEffect(() => {
     loadDraft(id!)
@@ -48,12 +52,18 @@ export default function Workout() {
       const ex = exerciseById(se.exercise_id)
       if (!ex) continue
       const rec = recommend(ex, hist.prev[ex.id] ?? [], hist.rating?.[ex.id], se.sets.length > 1 ? se.sets.length : undefined)
+      // deload hét: ~10%-kal kisebb munkasúly, és bővítésnél kevesebb sorozat
+      if (rec && deload && ex.tracking_type === 'weight_reps') {
+        const work = rec.sets.filter((v) => !v.is_warmup).length
+        const keep = rec.sets.length - work + Math.max(1, Math.ceil(work * 0.6))
+        rec.sets = rec.sets.slice(0, se.sets.length > 1 ? rec.sets.length : keep).map((v) => v.is_warmup || v.weight_kg == null ? v : { ...v, weight_kg: deloadWeight(v.weight_kg, weightStep(ex, v.weight_kg)) || v.weight_kg })
+      }
       if (rec) applyValues(s.id, se.id, rec.sets, true)
       else if (se.target && (se.target.reps != null || se.target.kg != null))
         applyValues(s.id, se.id, se.sets.map(() => ({ reps: se.target!.reps, weight_kg: se.target!.kg, distance_m: null, duration_s: null, is_warmup: false })))
       else applyValues(s.id, se.id, [])
     }
-  }, [s, hist, exerciseById])
+  }, [s, hist, exerciseById, deload])
 
   useEffect(() => {
     if (!toast) return
@@ -142,6 +152,7 @@ export default function Workout() {
       />
       <div className="space-y-3 p-3 pb-32">
         {s.retro && <p className="text-sm text-zinc-400">Utólagos edzés: add hozzá a gyakorlatokat, írd be, amit csináltál (a szürke számok a legutóbbi értékek, pipálással átveszed őket), majd nyomd meg a Mentés gombot.</p>}
+        {deload && !editing && <p className="rounded-xl border border-sky-400/30 bg-sky-400/10 px-3 py-2 text-sm text-sky-200">Deload hét: a súlyok kb. 10%-kal lejjebb, a sorozatok kb. 60%-a elég. Hagyj 3-4 ismétlést tartalékban, a cél a pihenés.</p>}
         {editing && !s.retro && <p className="text-sm text-zinc-400">A befejezett edzést javítod: írd át az értékeket, törölj vagy adj hozzá sorozatot, majd nyomd meg a Mentés gombot.</p>}
         {blocks(groups).map((b) => {
           const items = s.session_exercises.slice(b.start, b.start + b.len)
@@ -158,7 +169,7 @@ export default function Workout() {
                   se={se}
                   ex={ex}
                   prev={hist?.prev[se.exercise_id] ?? []}
-                  lastRating={hist?.rating?.[se.exercise_id] ?? null}
+                  lastRating={hist?.rating?.[se.exercise_id] ?? ratingFromRpe(hist?.prev[se.exercise_id] ?? [])}
                   best={hist?.bests[se.exercise_id]}
                   onSwap={() => setSwapping(se)}
                   onError={(m) => showToast(m, { tone: 'error' })}
@@ -271,6 +282,8 @@ function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onEr
   const workKg = Number(se.sets.find((x) => !x.is_warmup && x.weight_kg)?.weight_kg ?? (recText ? recText.weight_kg : null) ?? prev.filter((x) => !x.is_warmup).at(-1)?.weight_kg ?? target?.kg ?? 0)
   const warmPlan = ex.tracking_type === 'weight_reps' && !se.sets.some((x) => x.is_warmup || x.done) ? warmupPlan(workKg, ex.equipment) : []
   const prevWork = prev.filter((x) => !x.is_warmup)
+  const { me } = useApp()
+  const hurts = injuryHits(ex, injuriesOf(me))
 
   function rate(r: Rating) {
     const next = se.rating === r ? null : r
@@ -306,6 +319,12 @@ function ExerciseBlock({ sessionId, se, ex, prev, lastRating, best, onSwap, onEr
           <button className="icon-btn" onClick={remove} aria-label="Gyakorlat törlése"><X size={18} /></button>
         </div>
       </div>
+      {hurts.length > 0 && (
+        <button className={`flex w-full items-start gap-2 rounded-xl border px-3 py-2 text-left text-xs ${hurts.some((h) => h.level === 'erős') ? 'border-red-400/40 bg-red-400/5 text-red-200' : 'border-amber-400/40 bg-amber-400/5 text-amber-200'}`} onClick={onSwap}>
+          <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+          <span>{hurts.map((h) => areaLabel(h.area)).join(', ')}: fájdalmat jeleztél, ez a gyakorlat terheli. {hurts.some((h) => h.level === 'erős') ? 'Inkább cseréld le' : 'Könnyebb súllyal, figyelve csináld, vagy cseréld le'} – koppints a helyettesítéshez.</span>
+        </button>
+      )}
       <div className="flex flex-wrap gap-2">
         <button className="chip flex items-center gap-1.5 text-xs" onClick={onSwap} aria-label="Gyakorlat cseréje">
           <ArrowLeftRight size={13} /> Helyettesítés
@@ -384,6 +403,7 @@ function SetRow({ sessionId, ex, set, index, hint, records, onDone, onError, noR
   noRest?: boolean
 }) {
   const t = ex.tracking_type
+  const [rpeOn] = useState(rpeEnabled)
   const [reps, setReps] = useState(num(set.reps))
   const [kg, setKg] = useState(num(set.weight_kg))
   const [km, setKm] = useState(set.distance_m == null ? '' : String(Number(set.distance_m) / 1000))
@@ -492,8 +512,10 @@ function SetRow({ sessionId, ex, set, index, hint, records, onDone, onError, noR
     </label>
   )
 
+  const showRpe = rpeOn && set.done && !set.is_warmup && (t === 'weight_reps' || t === 'reps')
   return (
-    <div className={`flex items-center gap-2 rounded-xl px-1 ${set.done ? 'bg-emerald-500/10' : ''}`}>
+    <div className={`rounded-xl ${set.done ? 'bg-emerald-500/10' : ''}`}>
+    <div className="flex items-center gap-2 px-1">
       <button
         className={`relative w-7 shrink-0 text-center text-sm font-semibold ${set.is_warmup ? 'text-amber-400' : 'text-zinc-400'}`}
         title="Bemelegítő sorozat be/ki"
@@ -518,6 +540,17 @@ function SetRow({ sessionId, ex, set, index, hint, records, onDone, onError, noR
         }}
         aria-label="Sorozat törlése"
       ><X size={16} /></button>
+    </div>
+    {showRpe && (
+      <div className="flex items-center gap-1 px-2 pb-1.5 pl-10">
+        <span className="mr-1 text-[10px] uppercase tracking-wide text-zinc-500">RPE</span>
+        {[6, 7, 8, 9, 10].map((n) => (
+          <button key={n} className={`h-6 flex-1 rounded-md text-xs tabular ${Number(set.rpe) === n ? 'bg-accent font-semibold text-black' : 'bg-white/5 text-zinc-400'}`}
+            aria-pressed={Number(set.rpe) === n} aria-label={`RPE ${n}`}
+            onClick={() => updateSet(sessionId, set.id, { rpe: Number(set.rpe) === n ? null : n })}>{n}</button>
+        ))}
+      </div>
+    )}
     </div>
   )
 }

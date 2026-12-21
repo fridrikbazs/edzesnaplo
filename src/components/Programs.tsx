@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom'
 import { fetchFinishedSessions, fetchPlans } from '../lib/api'
 import { withCache } from '../lib/cache'
 import { defaultWeekdays, WEEKDAYS, WEEKDAYS_SHORT } from '../lib/planner'
+import { areaLabel, injuriesOf, injuryHits } from '../lib/injuries'
 import { plannedMuscleSets } from '../lib/muscleSets'
 import { dayMinutes, EQUIP_LABEL, LEVEL_STYLE, lengthOf, minutesText, PROGRAMS, resolveExercise, type Equip, type Length, type Level, type Program } from '../lib/programs'
 import { KIND_LABEL, KIND_STYLE, RUN_PLANS, weekIndex, weekStartOf, type RunPlan } from '../lib/runPlans'
@@ -139,6 +140,7 @@ function DayPicker({ value, onChange, max }: { value: number[]; onChange: (v: nu
 function ProgramSheet({ p, onClose }: { p: Program; onClose: () => void }) {
   const { me, exercises } = useApp()
   const nav = useNavigate()
+  const injuries = injuriesOf(me)
   const byName = useMemo(() => new Map(exercises.map((e) => [e.name.toLowerCase(), e])), [exercises])
   const [weekdays, setWeekdays] = useState(defaultWeekdays(p.rotation.length))
   const [hasActive, setHasActive] = useState(false)
@@ -206,10 +208,11 @@ function ProgramSheet({ p, onClose }: { p: Program; onClose: () => void }) {
               {d.exercises.map((pe, i) => {
                 const ex = resolveExercise(pe, byName)
                 const linkedPrev = i > 0 && pe.ss != null && d.exercises[i - 1].ss === pe.ss
+                const hurt = ex ? injuryHits(ex, injuries) : []
                 return (
                   <li key={i} className="flex items-baseline gap-2">
                     <span className="w-4 shrink-0 text-xs text-zinc-500">{linkedPrev ? <Link2 size={11} className="text-accent" /> : i + 1}</span>
-                    <span className={`flex-1 ${ex ? '' : 'text-zinc-500 line-through'}`}>{ex ? <ExerciseName ex={ex} /> : (Array.isArray(pe.n) ? pe.n[0] : pe.n)}</span>
+                    <span className={`flex-1 ${ex ? '' : 'text-zinc-500 line-through'}`}>{ex ? <ExerciseName ex={ex} /> : (Array.isArray(pe.n) ? pe.n[0] : pe.n)}{hurt.length > 0 && <span className={`ml-1.5 text-[11px] ${hurt.some((h) => h.level === 'erős') ? 'text-red-300' : 'text-amber-300'}`}>⚠ {hurt.map((h) => areaLabel(h.area).toLowerCase()).join(', ')}</span>}</span>
                     <span className="shrink-0 text-right tabular text-zinc-300">{pe.s} × {pe.r ?? pe.note ?? '–'}{pe.r != null && pe.note && <span className="block text-[10px] text-zinc-500">{pe.note}</span>}</span>
                   </li>
                 )

@@ -60,7 +60,7 @@ export const volume = (sets: WorkoutSet[]) =>
 export function describeSet(ex: Exercise, s: WorkoutSet): string {
   switch (ex.tracking_type) {
     case 'weight_reps':
-      return `${s.weight_kg ?? 0} kg × ${s.reps ?? 0}`
+      return `${s.weight_kg ?? 0} kg × ${s.reps ?? 0}${s.rpe ? ` @${Number(s.rpe).toLocaleString('hu-HU')}` : ''}`
     case 'reps':
       return `${s.reps ?? 0} ism.${s.weight_kg ? ` +${s.weight_kg} kg` : ''}`
     case 'distance_time':

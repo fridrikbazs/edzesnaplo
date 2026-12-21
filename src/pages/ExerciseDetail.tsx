@@ -54,6 +54,8 @@ export default function ExerciseDetail() {
   const strength = ex.tracking_type === 'weight_reps'
   const bestE1rm = Math.max(0, ...work.map((s) => e1rm(s.weight_kg, s.reps) ?? 0))
   const maxKg = Math.max(0, ...work.map((s) => Number(s.weight_kg) || 0))
+  const bw = Number(members.find((m) => m.id === who)?.body_weight_kg) || 0
+  const relStr = strength && bw && bestE1rm ? bestE1rm / bw : 0
   const maxReps = Math.max(0, ...work.map((s) => s.reps ?? 0))
   const longest = Math.max(0, ...work.map((s) => Number(s.distance_m) || 0))
   const totalKm = work.reduce((a, s) => a + (Number(s.distance_m) || 0), 0)
@@ -87,6 +89,7 @@ export default function ExerciseDetail() {
               {strength && <>
                 <Stat label="Max súly" value={fmtKg(maxKg || null)} />
                 <Stat label="Becsült 1RM" value={fmtKg(bestE1rm ? Math.round(bestE1rm * 10) / 10 : null)} />
+                {relStr > 0 && <Stat label="Testsúlyhoz mérve" value={`${relStr.toLocaleString('hu-HU', { maximumFractionDigits: 2 })}×`} />}
               </>}
               {ex.tracking_type === 'reps' && <Stat label="Max ismétlés" value={String(maxReps || '–')} />}
               {ex.tracking_type === 'distance_time' && <>

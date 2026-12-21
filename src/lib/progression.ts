@@ -15,6 +15,17 @@ export type SetValues = Pick<WorkoutSet, 'reps' | 'weight_kg' | 'distance_m' | '
 
 export interface Recommendation { sets: SetValues[]; note: string }
 
+/**
+ * Ha a sorozatokhoz RPE (érzett nehézség) is van, abból értékelés: átlag 7 alatt könnyű, 9,5 fölött nehéz, közte megfelelő.
+ * Csak akkor használjuk, ha a gyakorlatot nem értékelték a Könnyű / Megfelelő / Nehéz gombokkal.
+ */
+export function ratingFromRpe(sets: Partial<WorkoutSet>[]): Rating | null {
+  const r = sets.filter((s) => !s.is_warmup && s.done !== false && s.rpe != null).map((s) => Number(s.rpe))
+  if (!r.length) return null
+  const avg = r.reduce((a, b) => a + b, 0) / r.length
+  return avg <= 7 ? 'easy' : avg >= 9.5 ? 'hard' : 'ok'
+}
+
 const e1 = (w: number, r: number) => w * (1 + r / 30)
 const repsAt = (target: number, w: number) => Math.round(30 * (target / w - 1))
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))

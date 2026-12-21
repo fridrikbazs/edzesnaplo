@@ -105,6 +105,8 @@ export interface PlanInput {
   equipment: string[]
   exercisesPerDay: number
   goal: Goal
+  /** kikerülendő gyakorlatok (pl. jelölt fájdalom miatt) */
+  avoid?: (e: Exercise) => boolean
 }
 
 export interface PlannedExercise { exercise: Exercise; sets: number; reps: number | null; pattern: PatternId }
@@ -143,7 +145,7 @@ export function generatePlan(input: PlanInput, all: Exercise[]): PlannedDay[] {
     for (const p of slots) {
       const candidates = (PATTERNS[p].names as string[]).map((n) => byName.get(n)).filter((e): e is Exercise => Boolean(e))
       const fitting = candidates.filter((e) => allowed.has(e.equipment))
-      const pool = (fitting.length ? fitting : candidates).filter((e) => !used.has(e.id))
+      const pool = (fitting.length ? fitting : candidates).filter((e) => !used.has(e.id) && !input.avoid?.(e))
       if (!pool.length) continue
       // ugyanaz a naptípus másodszor a héten: más gyakorlatokkal
       const ex = pool[Math.min(variant, pool.length - 1)]
