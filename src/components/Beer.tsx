@@ -54,40 +54,18 @@ function rankBeer(members: Member[], data: BeerData) {
   return { owed, status, st, total, paid, oldest, ranking, next, risk, king }
 }
 
-/** Főoldali kártya: ki tartozik körrel, és hogy áll mindenki a heti tervvel. */
-export function BeerCard() {
+/** Egysoros sörállás a Főoldal heti állása alá. */
+export function BeerLine({ data }: { data: BeerData }) {
   const { members } = useApp()
-  const { data } = useBeer()
-  if (!data) return null
-  const { owed, status, ranking, next, risk } = rankBeer(members, data)
+  const { owed, status, next } = rankBeer(members, data)
   if (!status.some((s) => s.planned) && !owed.size) return null
   return (
-    <Link to="/beer" className="card block space-y-2 active:bg-white/5">
-      <div className="flex items-center gap-2">
-        <Beer size={18} className="text-amber-300" strokeWidth={1.75} />
-        <span className="label flex-1">Sörszámláló</span>
-        <ChevronRight size={16} className="text-zinc-600" />
-      </div>
-      <div className="rounded-xl border border-amber-400/30 bg-amber-400/[0.06] px-3 py-2">
-        <div className="text-[11px] uppercase tracking-wide text-amber-300/80">A következő kört fizeti</div>
-        <div className="text-base font-bold">{next ? `🍺 ${next.name}` : 'Senki nem tartozik 🎉'}{next && <span className="ml-1.5 text-sm font-normal text-zinc-400">({owed.get(next.id)} kör)</span>}</div>
-        {!next && risk[0] && <div className="text-xs text-zinc-400">A héten {risk[0].name} áll a legrosszabbul ({risk[0] && status.find((x) => x.memberId === risk[0].id)?.missing} edzés hiányzik)</div>}
-      </div>
-      <ul className="space-y-1.5">
-        {ranking.map((m) => {
-          const s = status.find((x) => x.memberId === m.id)!
-          return (
-            <li key={m.id} className="flex items-center gap-2 text-sm">
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: m.color }} />
-              <span className="flex-1 truncate">{m.name}</span>
-              <span className={`w-20 text-right text-xs tabular ${!s.planned ? 'text-zinc-600' : s.done >= s.planned ? 'text-accent' : s.behind ? 'text-amber-300' : 'text-zinc-400'}`}>
-                {s.planned ? `${s.done}/${s.planned} a héten` : 'nincs terv'}
-              </span>
-              <span className="flex w-20 justify-end"><Mugs n={owed.get(m.id) ?? 0} /></span>
-            </li>
-          )
-        })}
-      </ul>
+    <Link to="/beer" className="flex items-center gap-2.5 border-t border-line px-4 py-3 text-sm active:bg-white/5">
+      <Beer size={18} className="shrink-0 text-amber-300" strokeWidth={1.75} />
+      <span className="flex-1 text-zinc-300">
+        {next ? <>A következő kört <b className="font-semibold text-amber-300">{next.name}</b> fizeti ({owed.get(next.id)} kör)</> : 'Senki nem tartozik sörrel'}
+      </span>
+      <ChevronRight size={17} className="shrink-0 text-zinc-600" />
     </Link>
   )
 }

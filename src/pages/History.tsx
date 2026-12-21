@@ -1,6 +1,7 @@
 import { CalendarPlus, History as HistoryIcon } from 'lucide-react'
 import { PageHead } from '../components/PageHead'
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import RetroSheet from '../components/RetroSheet'
 import SessionCard from '../components/SessionCard'
 import { fetchFinishedSessions } from '../lib/api'
@@ -10,7 +11,8 @@ import type { SessionFull } from '../lib/types'
 
 export default function History() {
   const { members, me } = useApp()
-  const [who, setWho] = useState<string | null>(me!.id)
+  const [params] = useSearchParams()
+  const [who, setWho] = useState<string | null>(params.get('who') === 'all' ? null : me!.id)
   const [limit, setLimit] = useState(30)
   const [list, setList] = useState<SessionFull[] | null>(null)
   const [err, setErr] = useState<string | null>(null)

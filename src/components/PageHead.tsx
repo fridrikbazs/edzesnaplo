@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useSwipeTabs } from '../lib/swipe'
 import { SyncBadge } from './Header'
 
 /** Oldal-fejléc: hero kártya halvány zöld fénnyel és nagy, halvány háttér-ikonnal. */
@@ -21,14 +22,15 @@ export function PageHead({ icon: Icon, title, eyebrow, sub, right }: { icon: Luc
   )
 }
 
-/** Fülek egységesen: lekerekített sáv, a kijelölt kitöltve (a Profil mintájára). */
-export function Segmented<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string; icon: LucideIcon }[]; value: T; onChange: (id: T) => void }) {
+/** Fülek egységesen: lekerekített sáv, a kijelölt kitöltve (a Profil mintájára). Oldalra húzással is lehet váltani. */
+export function Segmented<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string; icon: LucideIcon; badge?: ReactNode }[]; value: T; onChange: (id: T) => void }) {
+  useSwipeTabs(tabs.map((t) => t.id), value, onChange)
   return (
     <div className={`grid gap-1 rounded-2xl border border-line bg-panel p-1`} style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }} role="tablist">
       {tabs.map((t) => (
         <button key={t.id} role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)}
-          className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium transition ${value === t.id ? 'bg-accent/15 text-accent' : 'text-zinc-400'}`}>
-          <t.icon size={18} strokeWidth={1.75} />{t.label}
+          className={`relative flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-medium transition ${value === t.id ? 'bg-accent/15 text-accent' : 'text-zinc-400'}`}>
+          <t.icon size={18} strokeWidth={1.75} />{t.label}{t.badge}
         </button>
       ))}
     </div>
