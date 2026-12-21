@@ -26,3 +26,22 @@ self.addEventListener('notificationclick', (event) => {
     await self.clients.openWindow(url)
   })())
 })
+
+// Megosztott futásfájl (Web Share Target): eltesszük a cache-be, és megnyitjuk az import oldalt.
+self.addEventListener('fetch', (event) => {
+  const url = new URL(event.request.url)
+  if (event.request.method !== 'POST' || url.pathname !== '/share-run') return
+  event.respondWith((async () => {
+    try {
+      const form = await event.request.formData()
+      const file = form.getAll('file').find((f) => f && typeof f === 'object' && 'arrayBuffer' in f)
+      if (file) {
+        const cache = await caches.open('shared-run')
+        await cache.put('/shared-run-file', new Response(file, { headers: { 'x-file-name': encodeURIComponent(file.name || 'futas') } }))
+      }
+    } catch (e) {
+      // ha nem sikerül, az import oldal szól, hogy nincs fájl
+    }
+    return Response.redirect(new URL('/#/import-run', self.location.origin).href, 303)
+  })())
+})

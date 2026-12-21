@@ -51,3 +51,21 @@ export function weeklyMuscleSets(all: SessionFull[], memberId: string, exById: (
     })
     .filter((g) => g.id !== 'alkar' || g.sets > 0)
 }
+
+/** Heti sorozatok izomcsoportonként egy tervezett listából (pl. kész program heti beosztása). */
+export function plannedMuscleSets(items: { ex: Exercise; sets: number }[]): MuscleWeek[] {
+  const count = new Map<string, number>()
+  for (const { ex, sets } of items) {
+    if (ex.category !== 'strength' || ex.muscle === 'kardió') continue
+    const hl = targetsOf(ex) as Record<string, 'primary' | 'secondary' | undefined>
+    for (const g of GROUPS) {
+      const w = Math.max(0, ...g.keys.map((k) => (hl[k] === 'primary' ? 1 : hl[k] === 'secondary' ? 0.5 : 0)))
+      if (w) count.set(g.id, (count.get(g.id) ?? 0) + sets * w)
+    }
+  }
+  return GROUPS.map((g) => {
+    const sets = Math.round((count.get(g.id) ?? 0) * 2) / 2
+    const status: MuscleStatus = sets === 0 ? 'none' : sets < g.min ? 'low' : sets > g.max ? 'high' : 'ok'
+    return { id: g.id, label: g.label, sets, min: g.min, max: g.max, status }
+  }).filter((g) => g.id !== 'alkar' || g.sets > 0)
+}

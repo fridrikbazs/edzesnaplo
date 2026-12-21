@@ -51,6 +51,14 @@ export interface Session {
   started_at: string
   finished_at: string | null
   notes: string | null
+  /** futásadatok (014-es SQL): átlag/max pulzus, lépésszám, szintemelkedés */
+  avg_hr?: number | null
+  max_hr?: number | null
+  steps?: number | null
+  elevation_m?: number | null
+  /** honnan jött: kézi rögzítés, fájl import, Strava */
+  source?: string | null
+  external_id?: string | null
 }
 
 export type Rating = 'easy' | 'ok' | 'hard'

@@ -3,6 +3,7 @@ import { Heart, Link2, Pencil, Play, Send, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Header from '../components/Header'
+import { RunMetricsCard, runsOf } from '../components/Running'
 import { sessionStats } from '../components/SessionCard'
 import { addComment, deleteComment, fetchComments, fetchSessionFull } from '../lib/api'
 import { describeSet, e1rm, fmtDateTime, fmtDuration, fmtKg, fmtKm, pace } from '../lib/format'
@@ -61,6 +62,11 @@ export default function SessionDetail() {
           </div>
           {!s.finished_at && mine && <Link to={`/workout/${s.id}`} className="btn mt-3 w-full"><Play size={18} strokeWidth={2} /> Folytatás</Link>}
         </div>
+
+        {s.finished_at && (() => {
+          const run = runsOf([s], s.member_id, exerciseById)[0]
+          return run ? <RunMetricsCard session={s} distanceM={run.distanceM} durationS={run.durationS} mine={mine} /> : null
+        })()}
 
         {(() => {
           const g = s.session_exercises.map((x) => x.superset_group)

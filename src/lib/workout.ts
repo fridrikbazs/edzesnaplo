@@ -7,7 +7,7 @@ import { normalize, toggleLink } from './superset'
 import { enqueue, hasPendingFor, onDrained } from './outbox'
 import { fetchSessionFull } from './api'
 import type { SetValues } from './progression'
-import type { Exercise, Rating, SessionFull, Template, TemplateExercise, WorkoutSet } from './types'
+import type { Exercise, Rating, Session, SessionFull, Template, TemplateExercise, WorkoutSet } from './types'
 
 /**
  * Helyi sorozat: az `auto` jelzi, hogy az értéket a „Mint legutóbb” töltötte ki, még nem erősítették meg.
@@ -505,7 +505,21 @@ export function discardLocal(sessionId: string) {
  * Gyors rögzítés utólag, GPS nélkül (pl. futás): egy befejezett edzés egyetlen sorozattal.
  * Offline is működik, net esetén feltöltődik.
  */
-export function logQuickSession(memberId: string, ex: Exercise, opts: { startedAt: Date; distanceM: number | null; durationS: number | null; name?: string }): string {
+export type RunMetrics = Partial<Pick<Session, 'avg_hr' | 'max_hr' | 'steps' | 'elevation_m' | 'source' | 'external_id'>>
+
+/**
+ * Futásadatok (pulzus, lépés, szintemelkedés) mentése egy edzéshez. Külön kérésben megy (opcionális oszlopok),
+ * így ha a 014-es SQL még nincs lefuttatva, csak ez vész el, maga az edzés nem.
+ */
+export function saveSessionMetrics(sessionId: string, m: RunMetrics) {
+  const patch = Object.fromEntries(Object.entries(m).filter(([, v]) => v !== undefined))
+  if (!Object.keys(patch).length) return
+  const d = getDraft(sessionId)
+  if (d) put({ ...d, ...patch })
+  enqueue({ kind: 'update', table: 'sessions', ids: [sessionId], patch, sessionId })
+}
+
+export function logQuickSession(memberId: string, ex: Exercise, opts: { startedAt: Date; distanceM: number | null; durationS: number | null; name?: string; metrics?: RunMetrics }): string {
   const id = newId()
   const seId = newId()
   const started = opts.startedAt.toISOString()
@@ -518,5 +532,6 @@ export function logQuickSession(memberId: string, ex: Exercise, opts: { startedA
   enqueue({ kind: 'insert', table: 'sessions', rows: [session], sessionId: id })
   enqueue({ kind: 'insert', table: 'session_exercises', rows: [seRow(se)], sessionId: id })
   enqueue({ kind: 'insert', table: 'sets', rows: [stripSet(set)], sessionId: id })
+  if (opts.metrics) saveSessionMetrics(id, opts.metrics)
   return id
 }
