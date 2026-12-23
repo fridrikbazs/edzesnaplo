@@ -1,5 +1,6 @@
 -- 016: az értesítések időzítőjének javítása + ellenőrzése.
 -- Futtasd a Supabase SQL Editorban, egyben. Többször is lefuttatható.
+-- A 007-es a korábbi, megszűnt Vercel-címet hívta; ez átállítja a mostanira.
 -- Edzéshez, tervhez, beállításhoz nem nyúl. A végén egy kis táblázat mutatja,
 -- hogy a futtatás ELŐTT mi volt az időzítő állapota (ebből látszik a hiba oka).
 
@@ -48,7 +49,7 @@ select cron.schedule(
   '*/10 * * * *',
   $$
   select net.http_post(
-    url := 'https://edzesnaplo-alpha.vercel.app/api/reminders',
+    url := 'https://sportsorkor.vercel.app/api/reminders',
     headers := jsonb_build_object(
       'content-type', 'application/json',
       'x-group-code', (select group_code from private.app_settings where id = 1)

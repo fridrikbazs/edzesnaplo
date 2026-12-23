@@ -26,7 +26,7 @@ select cron.schedule(
   '*/10 * * * *',
   $$
   select net.http_post(
-    url := 'https://edzesnaplo-alpha.vercel.app/api/reminders',
+    url := 'https://sportsorkor.vercel.app/api/reminders',
     headers := jsonb_build_object(
       'content-type', 'application/json',
       'x-group-code', (select group_code from private.app_settings where id = 1)
