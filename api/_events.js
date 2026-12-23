@@ -270,6 +270,7 @@ async function morningNudge(code, today, members, week, out) {
     if ((plan?.plan_days ?? []).some((d) => d.weekday === today.wd)) continue // annak ott a „Ma edzésnap!”
     const recent = sessions.some((s) => s.member_id === m.id && localDate(s.started_at) >= addDays(today.date, -2))
     if (recent) continue
+    if (await seen(code, `am|${m.id}|${today.date}`)) continue // közös edzésről vagy futásról ma már kapott emlékeztetőt
     if (!(await claim(code, `fun|nudge|${m.id}|${today.date}`))) continue
     const lines = [
       ['Ma egy kondi? 👀', 'Csak szólok: a súlyok nem emelik fel magukat.'],
