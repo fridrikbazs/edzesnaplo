@@ -80,4 +80,6 @@ A küldést az [`api/push.js`](api/push.js) Vercel függvény végzi; a csoportk
 
 ### Emlékeztetők
 
-A [`supabase/007_reminders.sql`](supabase/007_reminders.sql) bekapcsolja a Supabase `pg_cron` és `pg_net` bővítményét, és 10 percenként meghívja az [`api/reminders.js`](api/reminders.js) függvényt (`https://edzesnaplo-alpha.vercel.app/api/reminders`; ha más az app címe, az SQL-ben írd át). Ez az edzés napján reggel 7-kor és a kezdés előtt kb. 1 órával küld értesítést (heti terv napja a megadott időponttal, illetve elfogadott közös edzés). Mindegyik csak egyszer megy ki (`reminder_log`).
+A [`supabase/007_reminders.sql`](supabase/007_reminders.sql) bekapcsolja a Supabase `pg_cron` és `pg_net` bővítményét, és 10 percenként meghívja az [`api/reminders.js`](api/reminders.js) függvényt (`https://edzesnaplo-alpha.vercel.app/api/reminders`; ha más az app címe, az SQL-ben írd át). Ez az edzés napján reggel 7-kor és a kezdés előtt kb. 1 órával küld értesítést (heti terv napja a megadott időponttal, illetve elfogadott közös edzés). Mindegyik csak egyszer megy ki (`reminder_log`). A futóterv napjairól is jön reggeli emlékeztető.
+
+Ha nem jönnek: futtasd le a [`supabase/016_reminder_check.sql`](supabase/016_reminder_check.sql) fájlt. Újra beállítja az időzítőt, és kiírja, mi volt vele a baj. Utána az állapot a Profil → Értesítés → „Teszt értesítés” gombbal is látszik.

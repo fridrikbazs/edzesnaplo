@@ -101,6 +101,38 @@ export async function testPush(memberId: string): Promise<PushTestResult> {
     results: (j.results ?? []).map((r: { endpoint?: string } & PushTestResult['results'][number]) => ({ ...r, mine: Boolean(mineId && r.endpoint === mineId) })) }
 }
 
+/** Az automatikus értesítések időzítőjének állapota (016 SQL). */
+export interface ReminderStatus {
+  scheduled: boolean
+  active: boolean
+  last_run: string | null
+  last_run_status: string | null
+  last_run_message: string | null
+  last_http: string | null
+  last_http_status: number | null
+  last_http_message: string | null
+}
+
+/** Egy mondat arról, működik-e az időzítő; a tesztüzenet ezt nem próbálja ki, mert közvetlenül megy. */
+export async function reminderHealth(now = Date.now()): Promise<{ ok: boolean; text: string }> {
+  const { data, error } = await db().rpc('reminder_status')
+  if (error) {
+    if (/reminder_status|schema cache/i.test(error.message)) return { ok: false, text: 'Az időzítő nem ellenőrizhető: futtasd le a 016_reminder_check.sql-t a Supabase-ben.' }
+    return { ok: false, text: `Az időzítő állapota nem olvasható: ${error.message}` }
+  }
+  const s = data as ReminderStatus
+  const hm = (iso: string) => new Date(iso).toLocaleString('hu-HU', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const fix = 'Futtasd le újra a 016_reminder_check.sql-t a Supabase-ben.'
+  if (!s.scheduled || !s.active) return { ok: false, text: `Az időzítő nincs bekapcsolva. ${fix}` }
+  if (!s.last_run) return { ok: false, text: 'Az időzítő be van állítva, de még nem futott. 10 percenként indul, nézd meg kicsit később.' }
+  if (now - Date.parse(s.last_run) > 30 * 60e3) return { ok: false, text: `Az időzítő leállt, utoljára ekkor futott: ${hm(s.last_run)}. ${fix}` }
+  if (s.last_run_status === 'failed') return { ok: false, text: `Az időzítő hibára futott: ${s.last_run_message ?? ''}` }
+  if (!s.last_http || now - Date.parse(s.last_http) > 30 * 60e3) return { ok: false, text: 'Az időzítő fut, de az app szervere nem válaszol neki.' }
+  if (s.last_http_status !== 200 || s.last_http_message?.includes('"errors"'))
+    return { ok: false, text: `Az automatikus küldés hibát jelzett (${s.last_http_status ?? 'nincs válasz'}): ${s.last_http_message ?? ''}` }
+  return { ok: true, text: `Az automatikus értesítések időzítője működik, utoljára ekkor futott: ${hm(s.last_http)}.` }
+}
+
 /** Engedélykérés és feliratkozás; a feliratkozást a tag nevén elmentjük. */
 export async function enablePush(memberId: string, step: (s: string) => void = () => {}): Promise<void> {
   if (!pushSupported()) throw new Error('Ez a böngésző nem támogatja az értesítéseket.')

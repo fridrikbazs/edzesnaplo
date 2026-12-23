@@ -10,7 +10,7 @@ import { parseNum } from '../lib/format'
 import { exportCsv, exportJson } from '../lib/export'
 import { wrappedYear } from '../components/WrappedBanner'
 import { BodyLogCard, InjuryCard, TrainingPrefsCard } from '../components/BodyLog'
-import { currentSubscription, disablePush, enablePush, isIosBrowser, NOTIFY_GROUPS, NOTIFY_KINDS, pushConfigured, pushSupported, saveNotifyPrefs, testPush, type PushTestResult } from '../lib/push'
+import { currentSubscription, disablePush, enablePush, isIosBrowser, NOTIFY_GROUPS, NOTIFY_KINDS, pushConfigured, pushSupported, saveNotifyPrefs, reminderHealth, testPush, type PushTestResult } from '../lib/push'
 import type { NotifyKind } from '../lib/types'
 import { useApp } from '../lib/store'
 import { useSwipeTabs } from '../lib/swipe'
@@ -238,8 +238,10 @@ function PushTest({ memberId }: { memberId: string }) {
   const [busy, setBusy] = useState(false)
   const [res, setRes] = useState<PushTestResult | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [timer, setTimer] = useState<{ ok: boolean; text: string } | null>(null)
   async function run() {
-    setBusy(true); setErr(null); setRes(null)
+    setBusy(true); setErr(null); setRes(null); setTimer(null)
+    reminderHealth().then(setTimer).catch(() => {})
     try { setRes(await testPush(memberId)) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
   const d = res?.diag
@@ -256,6 +258,7 @@ function PushTest({ memberId }: { memberId: string }) {
         <button className="btn-secondary px-3 py-1.5 text-sm" disabled={busy} onClick={run}>{busy ? 'Küldés…' : 'Teszt értesítés'}</button>
       </div>
       {err && <p className="text-sm text-red-400">{err}</p>}
+      {timer && <p className={`break-words text-sm ${timer.ok ? 'text-accent' : 'text-amber-400'}`}>{timer.ok ? '✓' : '•'} {timer.text}</p>}
       {res && (
         <div className="space-y-1 text-sm">
           {res.error && <p className="text-red-400">{res.error}</p>}
